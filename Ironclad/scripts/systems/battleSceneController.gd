@@ -24,6 +24,7 @@ var activeLevelId: String = "level1_1"
 var activeSaveRef: Object = null
 var signalsBound: bool = false
 var autoStartOnReady: bool = true
+var lastRequestedScenePath: String = ""
 
 # --- Lifecycle ---
 
@@ -267,13 +268,17 @@ func onLevelUpRequested(choices: Array) -> void:
 func onBattleEnded(result: Dictionary) -> void:
 	if dragCtrl != null:
 		dragCtrl.cancelActiveDrag()
+	var won: bool = bool(result.get("won", false))
 	var audio: Node = getAudioManager()
 	if audio != null:
-		if bool(result.get("victory", false)) and audio.has_method("playVictory"):
+		if won and audio.has_method("playVictory"):
 			audio.playVictory()
-		elif not bool(result.get("victory", false)) and audio.has_method("playDefeat"):
+		elif not won and audio.has_method("playDefeat"):
 			audio.playDefeat()
 	if hud != null:
+		if hud.tutorialUi != null and hud.tutorialUi.isActive:
+			hud.tutorialUi.isActive = false
+			hud.tutorialUi.visible = false
 		if hud.joystick != null:
 			hud.joystick.resetJoystick()
 		hud.showResultModal(result)
@@ -345,6 +350,7 @@ func onRetryRequested() -> void:
 	startCurrentLevel(activeLevelId, activeSaveRef)
 
 func onReturnToFortressRequested() -> void:
+	lastRequestedScenePath = fortressHubScenePath
 	if not is_inside_tree():
 		return
 	if ResourceLoader.exists(fortressHubScenePath):
@@ -370,9 +376,22 @@ func onUpgradeCardChosen(card: upgradeCardTemplate) -> void:
 	syncHud()
 
 func onSkipTutorialPressed() -> void:
+	skipTutorialAndEnterHub(true)
+
+func skipTutorialAndEnterHub(shouldTransition: bool = true) -> String:
 	if hud != null and hud.tutorialUi != null:
 		hud.tutorialUi.skipTutorial()
+	if battle != null:
+		battle.setPaused(true)
+	if dragCtrl != null:
+		dragCtrl.cancelActiveDrag()
+	if hud != null and hud.joystick != null:
+		hud.joystick.resetJoystick()
 	syncHud()
+	lastRequestedScenePath = fortressHubScenePath
+	if shouldTransition and is_inside_tree():
+		onReturnToFortressRequested()
+	return fortressHubScenePath
 
 # --- Runtime MCP Telemetry Hook ---
 

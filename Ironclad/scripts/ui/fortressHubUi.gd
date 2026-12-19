@@ -647,11 +647,14 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 
 		facRow.add_child(makeIconRect(facTpl.iconPath, Vector2(36.0, 36.0)))
 		var owned: bool = bool(saveRef.isUnlocked("facility", facTpl.id))
+		var sandboxUsable: bool = (not owned) and isItemUsable("facility", facTpl.id, saveRef)
 		var curLv: int = int(saveRef.get("facilityLevels").get(facTpl.id, 1)) if owned else 0
 		var infoCol: VBoxContainer = VBoxContainer.new()
 		infoCol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var titleText: String = "%s  (%s)" % [facTpl.displayName, ("Lv %d/%d" % [curLv, facTpl.maxLevel]) if owned else "LOCKED"]
-		infoCol.add_child(pixelThemeHelper.makeLabel(titleText, 12, pixelThemeHelper.colEmerald if owned else pixelThemeHelper.colMuted))
+		var facStatus: String = ("Lv %d/%d" % [curLv, facTpl.maxLevel]) if owned else ("SANDBOX" if sandboxUsable else "LOCKED")
+		var facColor: Color = pixelThemeHelper.colEmerald if owned else (pixelThemeHelper.colPurple if sandboxUsable else pixelThemeHelper.colMuted)
+		var titleText: String = "%s  (%s)" % [facTpl.displayName, facStatus]
+		infoCol.add_child(pixelThemeHelper.makeLabel(titleText, 12, facColor))
 		var descLbl: Label = pixelThemeHelper.makeLabel(facTpl.description, 10, pixelThemeHelper.colMuted)
 		descLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		infoCol.add_child(descLbl)
@@ -663,7 +666,7 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 			uBtn.disabled = goldVal < facTpl.unlockCostGold
 			uBtn.pressed.connect(func(): attemptUpgradeOrUnlockFacility(capturedFacId))
 			facRow.add_child(uBtn)
-		elif curLv >= facTpl.maxLevel:
+		elif curLv >= facTpl.maxLevel or curLv - 1 < 0 or curLv - 1 >= facTpl.upgradeCosts.size():
 			var mBtn: Button = pixelThemeHelper.makeActionButton("MAX", Vector2(138.0, 34.0), Color(0.18, 0.20, 0.26, 0.9), pixelThemeHelper.colPanelBorder, 11, 8, 4)
 			mBtn.disabled = true
 			facRow.add_child(mBtn)
@@ -963,7 +966,7 @@ func rebuildCampaignPanel(saveRef: Object) -> void:
 		nameLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vBox.add_child(nameLbl)
 
-		var mechLbl: Label = pixelThemeHelper.makeLabel("Waves: %d  |  Feature: %s" % [lvl.waves.size(), lvl.chapterMechanicTag.to_upper()], 12, pixelThemeHelper.colCyan)
+		var mechLbl: Label = pixelThemeHelper.makeLabel("Waves: %d  |  Feature: %s" % [lvl.waves.size(), formatMechanicTag(lvl.chapterMechanicTag)], 12, pixelThemeHelper.colCyan)
 		vBox.add_child(mechLbl)
 
 		var descLbl: Label = pixelThemeHelper.makeLabel(lvl.description, 13, Color.WHITE)
@@ -1028,6 +1031,28 @@ func getItemUnlockCost(category: String, id: String, catalog: Node) -> int:
 			return f.unlockCostGold if f != null else -1
 	return -1
 
+func formatMechanicTag(tag: String) -> String:
+	match tag:
+		"bossSiege":
+			return "BOSS SIEGE"
+		"barricades", "frontierBarricades":
+			return "FRONTIER BARRICADES"
+		"bottlenecks", "roadBottlenecks":
+			return "ROAD BOTTLENECKS"
+		"tutorial":
+			return "TUTORIAL"
+		_:
+			return tag.replace("_", " ").to_upper()
+
+func formatTargetMode(mode: String) -> String:
+	match mode:
+		"dragAoe":
+			return "Drag AoE"
+		"instantGlobal":
+			return "Instant Buff"
+		_:
+			return mode
+
 func formatItemSummary(category: String, item: Variant) -> String:
 	match category:
 		"hero":
@@ -1037,7 +1062,7 @@ func formatItemSummary(category: String, item: Variant) -> String:
 		"turret":
 			return "DMG %d | Rate %.1f | Rng %d\n%s" % [int(item.damage), float(item.fireRate), int(item.range), str(item.description)]
 		"spell":
-			return "%s | CD %.0fs\n%s" % [str(item.targetMode), float(item.cooldown), str(item.description)]
+			return "%s | CD %.0fs\n%s" % [formatTargetMode(str(item.targetMode)), float(item.cooldown), str(item.description)]
 	return ""
 
 func makeSectionCard(parentNode: Node, titleText: String, accentColor: Color) -> PanelContainer:

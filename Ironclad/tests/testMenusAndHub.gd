@@ -39,6 +39,14 @@ func cleanupTempSaveFile() -> void:
 	if FileAccess.file_exists(absPath):
 		DirAccess.remove_absolute(absPath)
 
+func collectLabelTexts(rootNode: Node, outTexts: Array[String]) -> void:
+	if rootNode == null:
+		return
+	if rootNode is Label:
+		outTexts.append((rootNode as Label).text)
+	for child in rootNode.get_children():
+		collectLabelTexts(child, outTexts)
+
 func freeNode(node: Node) -> void:
 	if node == null or not is_instance_valid(node):
 		return
@@ -229,6 +237,34 @@ func testFortressHubUpgradesAndSandbox(runner: SceneTree) -> void:
 	runner.assertEq(str(route.get("levelId", "")), "level1_3", "launchLevel returns level1_3")
 	runner.assertEq(str(battleCtrlScript.get("pendingLevelId")), "level1_3", "launchLevel sets battleSceneController.pendingLevelId")
 	battleCtrlScript.set("pendingLevelId", originalPendingLevelId)
+
+	# Verify UI copy polish helpers and facility (SANDBOX) vs (LOCKED) tags.
+	runner.assertEq(hub.formatMechanicTag("bossSiege"), "BOSS SIEGE", "formatMechanicTag maps bossSiege")
+	runner.assertEq(hub.formatMechanicTag("barricades"), "FRONTIER BARRICADES", "formatMechanicTag maps barricades")
+	runner.assertEq(hub.formatMechanicTag("frontierBarricades"), "FRONTIER BARRICADES", "formatMechanicTag maps frontierBarricades")
+	runner.assertEq(hub.formatMechanicTag("bottlenecks"), "ROAD BOTTLENECKS", "formatMechanicTag maps bottlenecks")
+	runner.assertEq(hub.formatMechanicTag("roadBottlenecks"), "ROAD BOTTLENECKS", "formatMechanicTag maps roadBottlenecks")
+	runner.assertEq(hub.formatMechanicTag("tutorial"), "TUTORIAL", "formatMechanicTag maps tutorial")
+	runner.assertEq(hub.formatTargetMode("dragAoe"), "Drag AoE", "formatTargetMode maps dragAoe")
+	runner.assertEq(hub.formatTargetMode("instantGlobal"), "Instant Buff", "formatTargetMode maps instantGlobal")
+
+	var sandboxTexts: Array[String] = []
+	collectLabelTexts(hub.fortressRightVBox, sandboxTexts)
+	var sawSandboxFac: bool = false
+	for txt in sandboxTexts:
+		if txt.contains("(SANDBOX)"):
+			sawSandboxFac = true
+	runner.assertTrue(sawSandboxFac, "facility cards show (SANDBOX) when sandboxUnlockAll is enabled")
+
+	tempSave.setSandboxUnlockAll(false)
+	hub.refreshAll()
+	var lockedTexts: Array[String] = []
+	collectLabelTexts(hub.fortressRightVBox, lockedTexts)
+	var sawLockedFac: bool = false
+	for txt in lockedTexts:
+		if txt.contains("(LOCKED)"):
+			sawLockedFac = true
+	runner.assertTrue(sawLockedFac, "facility cards show (LOCKED) when sandboxUnlockAll is disabled")
 
 	# Verify tab switching and telemetry hook.
 	hub.selectTab(1)

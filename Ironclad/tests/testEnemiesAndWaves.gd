@@ -155,16 +155,20 @@ func testBarricadeBlockingAndFlyingBypass(runner: SceneTree) -> void:
 	runner.assertTrue(fortress.health.currentHp < fortress.health.maxHp, "Fortress takes damage once barricade breaks")
 	runner.assertTrue(goblin.health.currentHp < goblinHpBeforeFort, "Fortress Wall Spikes thorns retaliate on melee goblin")
 
-	# 4. Flying harpyScout completely bypasses alive barricade and approaches Fortress.
+	# 4. Flying harpyScout is ranged (135px), bypasses alive barricade, and stops at midrange.
+	var harpyData: enemyTemplate = catalog.getEnemy("harpyScout")
+	runner.assertEq(harpyData.attackMode, "ranged", "harpyScout catalog attackMode must be ranged")
+	runner.assertApprox(harpyData.attackRange, 135.0, 0.01, "harpyScout catalog attackRange must be 135.0")
 	barricade.resetBarricade()
 	runner.assertTrue(barricade.isAlive(), "resetBarricade restores barricade HP and alive state")
 	var harpy: Node2D = enemyScene.instantiate()
-	harpy.setup(catalog.getEnemy("harpyScout"), 1.0, Vector2(1100.0, 395.0))
+	harpy.setup(harpyData, 1.0, Vector2(1100.0, 395.0))
 	toFree.append(harpy)
 	for i in range(10):
 		harpy.tickEnemy(0.2, fortress, [], [barricade], null)
 	runner.assertApprox(barricade.health.currentHp, 150.0, 0.01, "flying harpyScout deals zero damage to barricade")
 	runner.assertTrue(harpy.global_position.x < 1040.0, "flying harpyScout flies right past alive barricade")
+	runner.assertTrue(harpy.global_position.x > 920.0, "ranged harpyScout stops at midrange instead of rushing to point-blank 40px")
 
 	# 5. Ranged hexArcher hits Fortress without melee thorns retaliation.
 	var archer: Node2D = enemyScene.instantiate()

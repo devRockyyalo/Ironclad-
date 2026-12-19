@@ -42,6 +42,8 @@ func runSuite(runner: SceneTree) -> void:
 	runner.runTestCase("testDeployClampingAndInstantSpellTap", func(): testDeployClampingAndInstantSpellTap(runner))
 	runner.runTestCase("testTutorialStepsAndSkip", func(): testTutorialStepsAndSkip(runner))
 	runner.runTestCase("testBattleSceneInstantiatesAndTicksCleanly", func(): testBattleSceneInstantiatesAndTicksCleanly(runner))
+	runner.runTestCase("testVictoryDefeatAudioStings", func(): testVictoryDefeatAudioStings(runner))
+	runner.runTestCase("testHudArmorCapMatchesHealthComponent", func(): testHudArmorCapMatchesHealthComponent(runner))
 
 # --- Helpers ---
 
@@ -311,6 +313,50 @@ func testTutorialStepsAndSkip(runner: SceneTree) -> void:
 	runner.assertEq(saveB.gold, 80, "repeat skipTutorial does NOT double-award Gold")
 	freeSceneNode(tutB)
 
+	# Skip through battleSceneController pauses battle, awards 80G once, and routes to fortressHub.
+	var saveSkipScene: mockSave = mockSave.new()
+	var tutScene: Node2D = loadBattleSceneInstance(runner, "tutorialLevel", saveSkipScene)
+	if tutScene != null:
+		runner.assertTrue(tutScene.hud.tutorialUi.isActive, "tutorialLevel starts with active tutorial overlay")
+		var skipRoute: String = tutScene.skipTutorialAndEnterHub(false)
+		runner.assertEq(skipRoute, "res://scenes/ui/fortressHub.tscn", "skipTutorialAndEnterHub routes to fortressHub.tscn")
+		runner.assertEq(tutScene.lastRequestedScenePath, "res://scenes/ui/fortressHub.tscn", "skip records fortressHub route")
+		runner.assertTrue(saveSkipScene.tutorialCompleted, "scene skip marks save.tutorialCompleted")
+		runner.assertEq(saveSkipScene.gold, 80, "scene skip awards 80 starter Gold")
+		runner.assertEq(tutScene.battle.battleState, "paused", "scene skip pauses battle while transitioning")
+		runner.assertTrue(not tutScene.hud.tutorialUi.isActive, "scene skip hides tutorial overlay")
+		freeSceneNode(tutScene)
+
+	# Natural tutorial victory marks tutorialCompleted = true and pays firstClearGold (80) once.
+	var saveNatWin: mockSave = mockSave.new()
+	var bmNatWin: Node2D = loadBattleSceneInstance(runner, "tutorialLevel", saveNatWin)
+	if bmNatWin != null:
+		var natResult: Array = [{}]
+		bmNatWin.battle.battleEnded.connect(func(res: Dictionary): natResult[0] = res)
+		bmNatWin.battle.killGoldCollected = 15
+		bmNatWin.battle.finalizeBattle(true)
+		runner.assertTrue(saveNatWin.tutorialCompleted, "natural tutorial victory marks save.tutorialCompleted")
+		runner.assertTrue(saveNatWin.clearedLevels.has("tutorialLevel"), "natural tutorial victory marks tutorialLevel cleared")
+		runner.assertEq(saveNatWin.gold, 95, "natural tutorial victory awards killGold + 80 firstClearGold")
+		runner.assertEq(int(natResult[0].get("completionGold", -1)), 80, "natural tutorial victory reports 80 completionGold")
+		runner.assertTrue(not bmNatWin.hud.tutorialUi.isActive, "natural tutorial victory deactivates tutorial overlay")
+		freeSceneNode(bmNatWin)
+
+	# Tutorial victory AFTER starter Gold was already paid (steps completed or skipped) deduplicates to replayGold (20).
+	var saveDupCheck: mockSave = mockSave.new()
+	var bmDupCheck: Node2D = loadBattleSceneInstance(runner, "tutorialLevel", saveDupCheck)
+	if bmDupCheck != null:
+		bmDupCheck.hud.tutorialUi.skipTutorial()
+		runner.assertEq(saveDupCheck.gold, 80, "starter Gold granted before battle end")
+		var dupResult: Array = [{}]
+		bmDupCheck.battle.battleEnded.connect(func(res: Dictionary): dupResult[0] = res)
+		bmDupCheck.battle.killGoldCollected = 10
+		bmDupCheck.battle.finalizeBattle(true)
+		runner.assertEq(saveDupCheck.gold, 110, "tutorial win after starter Gold pays replayGold (20), not double 80")
+		runner.assertEq(int(dupResult[0].get("completionGold", -1)), 20, "deduplicated tutorial win reports 20 completionGold")
+		runner.assertTrue(saveDupCheck.clearedLevels.has("tutorialLevel"), "tutorialLevel marked cleared after replay payout")
+		freeSceneNode(bmDupCheck)
+
 # --- Test 4: battleScene.tscn Instantiation, Camera, HUD Layout & Tick ---
 
 func testBattleSceneInstantiatesAndTicksCleanly(runner: SceneTree) -> void:
@@ -333,4 +379,54 @@ func testBattleSceneInstantiatesAndTicksCleanly(runner: SceneTree) -> void:
 	var telemetry: Dictionary = scene.getRuntimeTelemetry()
 	runner.assertEq(str(telemetry.get("battleState", "")), "playing", "runtime telemetry reports playing state")
 	runner.assertEq(str(telemetry.get("levelId", "")), "level1_1", "runtime telemetry reports level1_1")
+	freeSceneNode(scene)
+
+# --- Test 5: Victory / Defeat Audio Sting Regression ---
+
+func testVictoryDefeatAudioStings(runner: SceneTree) -> void:
+	var audio: Node = runner.root.get_node_or_null("audioManager")
+	runner.assertTrue(audio != null, "audioManager autoload must exist for sting test")
+	if audio == null:
+		return
+
+	var saveObj: mockSave = mockSave.new()
+	var scene: Node2D = loadBattleSceneInstance(runner, "level1_1", saveObj)
+	if scene == null:
+		return
+
+	var origVol: float = float(audio.getMasterVolume())
+	audio.setMasterVolume(0.5)
+	var pool: Array = audio.get("playerPool")
+	var streams: Dictionary = audio.get("sfxStreams")
+
+	scene.onBattleEnded({"won": true, "levelId": "level1_1", "wavesCleared": 4, "totalWaves": 4, "kills": 10, "level": 2, "killGold": 20, "completionGold": 120, "totalGoldEarned": 140})
+	var winIdx: int = (int(audio.get("nextPlayerIdx")) - 1 + pool.size()) % pool.size()
+	var winPlayer: AudioStreamPlayer = pool[winIdx] as AudioStreamPlayer
+	runner.assertTrue(winPlayer.stream == streams.get("victory"), "onBattleEnded(won=true) must play victory SFX, not defeat")
+
+	scene.onBattleEnded({"won": false, "levelId": "level1_1", "wavesCleared": 1, "totalWaves": 4, "kills": 3, "level": 1, "killGold": 5, "completionGold": 3, "totalGoldEarned": 8})
+	var lossIdx: int = (int(audio.get("nextPlayerIdx")) - 1 + pool.size()) % pool.size()
+	var lossPlayer: AudioStreamPlayer = pool[lossIdx] as AudioStreamPlayer
+	runner.assertTrue(lossPlayer.stream == streams.get("defeat"), "onBattleEnded(won=false) must play defeat SFX")
+
+	audio.setMasterVolume(origVol)
+	freeSceneNode(scene)
+
+# --- Test 6: Battle HUD Armor Cap Matches healthComponent.maxArmorCap (85%) ---
+
+func testHudArmorCapMatchesHealthComponent(runner: SceneTree) -> void:
+	var saveObj: mockSave = mockSave.new()
+	var scene: Node2D = loadBattleSceneInstance(runner, "level1_1", saveObj)
+	if scene == null:
+		return
+
+	var snap: Dictionary = scene.battle.getHudSnapshot()
+	scene.hud.updateFromSnapshot(snap, 0.85)
+	runner.assertEq(scene.hud.lastFortressArmorPct, 85, "HUD armor pct supports 85% cap")
+	runner.assertEq(scene.hud.fortressArmorLabel.text, "ARM 85%", "HUD armor label displays ARM 85% at 0.85")
+
+	scene.hud.updateFromSnapshot(snap, 0.95)
+	runner.assertEq(scene.hud.lastFortressArmorPct, 85, "HUD armor pct clamps 0.95 down to 85%")
+	runner.assertEq(scene.hud.fortressArmorLabel.text, "ARM 85%", "HUD armor label displays ARM 85% at 0.95")
+
 	freeSceneNode(scene)

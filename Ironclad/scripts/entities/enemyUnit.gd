@@ -351,7 +351,7 @@ func performEnemyAttack(targetNode: Node2D, targetKind: String, goalPos: Vector2
 	attackCooldown = combatComponent.computeAttackInterval(template.attackRate, 1.0)
 	attackAnimTimer = attackAnimDuration
 
-	var isRangedEnemy: bool = (template.attackMode == "ranged" or template.id == "harpyScout")
+	var isRangedEnemy: bool = (template.attackMode == "ranged")
 	if isRangedEnemy and battleRef != null and battleRef.has_method("spawnEnemyProjectile"):
 		battleRef.spawnEnemyProjectile({
 			"startPos": global_position + Vector2(0.0, -8.0),

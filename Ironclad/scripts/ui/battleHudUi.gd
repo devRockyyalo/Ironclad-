@@ -601,7 +601,7 @@ func updateFromSnapshot(snap: Dictionary, armorRatio: float = 0.0) -> void:
 	fortressHpBar.max_value = float(fortMaxHp)
 	fortressHpBar.value = clampf(float(snap.get("fortressHp", 0.0)), 0.0, float(fortMaxHp))
 	fortressHpLabel.text = "HP %d/%d" % [fortHp, fortMaxHp]
-	lastFortressArmorPct = int(round(clampf(armorRatio, 0.0, 0.75) * 100.0))
+	lastFortressArmorPct = int(round(clampf(armorRatio, 0.0, healthComponent.maxArmorCap) * 100.0))
 	fortressArmorLabel.text = "ARM %d%%" % lastFortressArmorPct
 
 	levelLabel.text = "LV %d" % int(snap.get("level", 1))

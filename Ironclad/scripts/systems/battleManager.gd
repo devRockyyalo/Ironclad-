@@ -720,13 +720,19 @@ func finalizeBattle(won: bool) -> void:
 	var lvlId: String = levelData.id if levelData != null else ""
 	var clearedList: Array = readSaveField("clearedLevels", [])
 	var alreadyCleared: bool = not lvlId.is_empty() and clearedList.has(lvlId)
-	var totalGold: int = computeEndGoldPayout(won, alreadyCleared)
+	var isTutorialLevel: bool = levelData != null and levelData.isTutorial
+	var tutorialAlreadyDone: bool = bool(readSaveField("tutorialCompleted", false))
+	# Avoid double-paying tutorial Gold when tutorialOverlay already granted 80 starter Gold.
+	var useReplayGold: bool = alreadyCleared or (isTutorialLevel and tutorialAlreadyDone)
+	var totalGold: int = computeEndGoldPayout(won, useReplayGold)
 
 	if activeSaveRef != null:
 		if totalGold > 0 and activeSaveRef.has_method("addGold"):
 			activeSaveRef.addGold(totalGold)
 		if won and not lvlId.is_empty() and activeSaveRef.has_method("markLevelCleared"):
 			activeSaveRef.markLevelCleared(lvlId)
+		if won and isTutorialLevel and not tutorialAlreadyDone and activeSaveRef.has_method("markTutorialDone"):
+			activeSaveRef.markTutorialDone()
 
 	battleState = "victory" if won else "defeat"
 	var result: Dictionary = {
