@@ -481,3 +481,62 @@ func testBattleEndPayoutAndEnergy(runner: SceneTree) -> void:
 	runner.assertEq(saveDefeat.gold, expectedDefeatGold, "defeat commits partial gold to save")
 	runner.assertTrue(not saveDefeat.clearedLevels.has("level1_1"), "defeat does NOT mark level cleared")
 	bmDefeat.free()
+
+	# 8. Fix Round 1 regressions: multi-gem queuing, defeat-before-XP-gem, and rally keep clamp.
+	var bmEdge: Node2D = makeBattle(runner, mockSave.new(), "level1_1")
+	clearSpawnedEnemies(bmEdge)
+	bmEdge.waveSys.spawnTimer = 999.0
+	var edgeLevelUpCount: Array = [0]
+	var firstChoiceIds: Array[String] = []
+	bmEdge.levelUpRequested.connect(func(choices: Array):
+		edgeLevelUpCount[0] = int(edgeLevelUpCount[0]) + 1
+		if int(edgeLevelUpCount[0]) == 1:
+			for c in choices:
+				firstChoiceIds.append(c.id)
+	)
+	var fortCenter: Vector2 = bmEdge.fortress.global_position
+
+	# 8a. Two large XP gems arriving on the same tick fire only 1 levelUpRequested and queue gem #2.
+	bmEdge.xpGems.append({"pos": fortCenter, "startPos": fortCenter, "xp": 120.0, "age": 0.5, "popDelay": 0.35, "speed": 420.0})
+	bmEdge.xpGems.append({"pos": fortCenter, "startPos": fortCenter, "xp": 120.0, "age": 0.5, "popDelay": 0.35, "speed": 420.0})
+	bmEdge.tickBattle(0.05)
+	runner.assertEq(int(edgeLevelUpCount[0]), 1, "simultaneous gems emit levelUpRequested only once")
+	runner.assertEq(bmEdge.battleState, "levelup", "battleState enters levelup on first gem")
+	runner.assertEq(bmEdge.xpGems.size(), 1, "second gem remains queued until after chooseUpgrade")
+	var preservedIds: Array[String] = []
+	for c in bmEdge.pendingUpgradeChoices:
+		preservedIds.append(c.id)
+	runner.assertEq(preservedIds, firstChoiceIds, "pendingUpgradeChoices preserved without overwrite")
+	bmEdge.chooseUpgrade(bmEdge.pendingUpgradeChoices[0])
+	bmEdge.tickBattle(0.05)
+	runner.assertEq(int(edgeLevelUpCount[0]), 2, "second queued gem triggers next level-up after resuming")
+	runner.assertEq(bmEdge.xpGems.size(), 0, "second queued gem consumed after resuming")
+	bmEdge.chooseUpgrade(bmEdge.pendingUpgradeChoices[0])
+
+	# 8b. commandHeroRally clamps outside Fortress keep collision radius and ignores paused state.
+	bmEdge.commandHeroRally(fortCenter)
+	var rallyDist: float = bmEdge.hero.rallyPoint.distance_to(fortCenter)
+	runner.assertTrue(rallyDist >= bmEdge.fortress.fortressCollisionRadius + 7.9, "commandHeroRally pushes rallyPoint outside keep collision radius")
+	var rallyBeforePause: Vector2 = bmEdge.hero.rallyPoint
+	bmEdge.setPaused(true)
+	bmEdge.commandHeroRally(fortCenter + Vector2(300.0, 0.0))
+	runner.assertEq(bmEdge.hero.rallyPoint, rallyBeforePause, "commandHeroRally ignored while paused")
+	bmEdge.setPaused(false)
+
+	# 8c. Defeat tick runs before tickXpGems so no spurious levelUpRequested fires on Fortress death.
+	var defeatLevelUps: Array = [0]
+	var bmDeathGem: Node2D = makeBattle(runner, mockSave.new(), "level1_1")
+	clearSpawnedEnemies(bmDeathGem)
+	bmDeathGem.waveSys.spawnTimer = 999.0
+	bmDeathGem.levelUpRequested.connect(func(_choices: Array):
+		defeatLevelUps[0] = int(defeatLevelUps[0]) + 1
+	)
+	var dCenter: Vector2 = bmDeathGem.fortress.global_position
+	bmDeathGem.xpGems.append({"pos": dCenter, "startPos": dCenter, "xp": 120.0, "age": 0.5, "popDelay": 0.35, "speed": 420.0})
+	bmDeathGem.fortress.applyHit(99999.0, null, false)
+	bmDeathGem.tickBattle(0.05)
+	runner.assertEq(bmDeathGem.battleState, "defeat", "Fortress death transitions to defeat")
+	runner.assertEq(int(defeatLevelUps[0]), 0, "levelUpRequested must NOT emit on defeat tick")
+
+	bmDeathGem.free()
+	bmEdge.free()

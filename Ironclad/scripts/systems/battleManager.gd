@@ -315,16 +315,17 @@ func tickBattle(rawDelta: float, manualMoveInput := Vector2.ZERO) -> void:
 	# 6. Collect dead enemy rewards and prune dead/expired units.
 	collectRewardsAndPruneUnits()
 
-	# 7. Tick auto-magnetizing XP gems and VFX rings.
+	# 7. Evaluate defeat before ticking XP gems so level-up never fires on a defeat tick.
+	if fortress != null and fortress.health != null and fortress.health.isDead:
+		finalizeBattle(false)
+		return
+
+	# 8. Tick auto-magnetizing XP gems and VFX rings, then evaluate wave victory.
 	tickXpGems(dt, fortPos)
 	tickVfxRings(dt)
 	if fxLayer != null and is_instance_valid(fxLayer):
 		fxLayer.queue_redraw()
 
-	# 8. Evaluate defeat before victory so simultaneous lethal hits favor defeat cleanly.
-	if fortress != null and fortress.health != null and fortress.health.isDead:
-		finalizeBattle(false)
-		return
 	if battleState == "playing" and waveSys != null and waveSys.isAllWavesCleared(countAliveEnemies()):
 		finalizeBattle(true)
 		return
@@ -396,7 +397,7 @@ func castSpellAt(spellId: String, worldPos: Vector2) -> bool:
 	return castOk
 
 func commandHeroRally(worldPos: Vector2) -> void:
-	if hero == null or not is_instance_valid(hero):
+	if battleState != "playing" or hero == null or not is_instance_valid(hero):
 		return
 	hero.setManualMode(false)
 	var arenaBounds: Rect2 = activeMap.arenaRect if activeMap != null else defaultArenaRect
@@ -405,8 +406,17 @@ func commandHeroRally(worldPos: Vector2) -> void:
 		clampf(worldPos.x, safeRect.position.x, safeRect.end.x),
 		clampf(worldPos.y, safeRect.position.y, safeRect.end.y)
 	)
-	if activeMap != null and not activeMap.isPointWalkable(clampedPos) and fortress != null:
-		clampedPos = activeMap.clampToWalkableDeployZone(clampedPos, fortress.global_position, maxf(fortress.getDeployRadius(), clampedPos.distance_to(fortress.global_position)))
+	if fortress != null and is_instance_valid(fortress):
+		var fortPos: Vector2 = fortress.global_position
+		var minRallyDist: float = fortress.fortressCollisionRadius + 8.0
+		var offset: Vector2 = clampedPos - fortPos
+		if offset.length() < minRallyDist:
+			var pushDir: Vector2 = offset.normalized() if offset.length_squared() > 0.001 else Vector2.DOWN
+			clampedPos = fortPos + pushDir * minRallyDist
+			clampedPos.x = clampf(clampedPos.x, safeRect.position.x, safeRect.end.x)
+			clampedPos.y = clampf(clampedPos.y, safeRect.position.y, safeRect.end.y)
+		if activeMap != null and not activeMap.isPointWalkable(clampedPos):
+			clampedPos = activeMap.clampToWalkableDeployZone(clampedPos, fortPos, maxf(fortress.getDeployRadius(), clampedPos.distance_to(fortPos)), minRallyDist)
 	hero.setRallyPoint(clampedPos)
 	hudStateChanged.emit(getHudSnapshot())
 
@@ -638,6 +648,10 @@ func collectRewardsAndPruneUnits() -> void:
 func tickXpGems(dt: float, fortPos: Vector2) -> void:
 	var remainingGems: Array[Dictionary] = []
 	for gem in xpGems:
+		# Leave queued gems untouched once a collected gem pauses gameplay for level-up.
+		if battleState != "playing":
+			remainingGems.append(gem)
+			continue
 		gem["age"] = float(gem["age"]) + dt
 		var ageVal: float = float(gem["age"])
 		var popDelay: float = float(gem["popDelay"])
