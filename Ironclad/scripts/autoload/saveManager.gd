@@ -112,7 +112,12 @@ func loadSave(pathOverride: String = "") -> bool:
 		applyStarterDefaults()
 		return false
 
-	applySanitizedData(parser.data)
+	var data: Dictionary = parser.data
+	if not isValidSchemaVersion(data):
+		applyStarterDefaults()
+		return false
+
+	applySanitizedData(data)
 	return true
 
 func saveToDisk(pathOverride: String = "") -> bool:
@@ -150,6 +155,14 @@ func serializeToDictionary() -> Dictionary:
 	}
 
 # --- Save Validation & Recovery ---
+
+func isValidSchemaVersion(data: Dictionary) -> bool:
+	if not data.has("schemaVersion"):
+		return true
+	var rawVer: Variant = data["schemaVersion"]
+	if typeof(rawVer) != TYPE_INT and typeof(rawVer) != TYPE_FLOAT:
+		return false
+	return float(rawVer) == float(currentSchemaVersion)
 
 func applySanitizedData(data: Dictionary) -> void:
 	schemaVersion = currentSchemaVersion
@@ -381,7 +394,31 @@ func unlockItem(category: String, id: String, cost: int) -> bool:
 
 func setSandboxUnlockAll(enabled: bool) -> void:
 	sandboxUnlockAll = enabled
+	if not enabled:
+		sanitizeActiveSelections()
 	saveToDisk()
+
+func sanitizeActiveSelections() -> void:
+	syncSlotsToTier()
+
+	for i in range(turretPads.size()):
+		var turretId: String = turretPads[i]
+		if not turretId.is_empty() and not isUnlockedOrSandbox("turret", turretId):
+			turretPads[i] = ""
+
+	var seenFacilities: Array[String] = []
+	for i in range(slottedFacilities.size()):
+		var facId: String = slottedFacilities[i]
+		if not facId.is_empty() and isUnlockedOrSandbox("facility", facId) and not seenFacilities.has(facId):
+			seenFacilities.append(facId)
+		else:
+			slottedFacilities[i] = ""
+
+	if equippedHero.is_empty() or not isUnlockedOrSandbox("hero", equippedHero):
+		equippedHero = "knightHero"
+
+	equippedTroops = sanitizeLoadoutArray(equippedTroops, "troop", equippedTroopCount, unlockedTroops, starterTroops)
+	equippedSpells = sanitizeLoadoutArray(equippedSpells, "spell", equippedSpellCount, unlockedSpells, starterSpells)
 
 # --- Fortress, Wall & Facility Upgrades ---
 

@@ -177,7 +177,37 @@ func testStarterUnlocksAndLoadout(runner: SceneTree) -> void:
 	save.setSandboxUnlockAll(true)
 	runner.assertTrue(save.getEffectiveUnlocked("hero", "summonerHero"), "sandbox unlocks summonerHero")
 	runner.assertTrue(not save.isUnlocked("hero", "summonerHero"), "sandbox must not mutate owned unlocks")
+
+	# Equip sandbox-only hero, troop, spell, turret pad, and facility, then disable sandbox.
+	var sandboxTroops: Array[String] = ["tankTroop", "warriorTroop", "archerTroop"]
+	var sandboxSpells: Array[String] = ["meteorSpell", "fireNova"]
+	runner.assertTrue(save.setEquippedHero("summonerHero"), "sandbox equips summonerHero")
+	runner.assertTrue(save.setEquippedTroops(sandboxTroops), "sandbox equips tankTroop")
+	runner.assertTrue(save.setEquippedSpells(sandboxSpells), "sandbox equips meteorSpell")
+	runner.assertTrue(save.setTurretPad(0, "frostSpire"), "sandbox mounts frostSpire on pad 0")
+	runner.assertTrue(save.setFacilitySlot(0, "forgeFacility"), "sandbox slots forgeFacility in slot 0")
+	runner.assertEq(save.equippedHero, "summonerHero", "summonerHero active while sandbox enabled")
+	runner.assertTrue(save.equippedTroops.has("tankTroop"), "tankTroop active while sandbox enabled")
+	runner.assertTrue(save.equippedSpells.has("meteorSpell"), "meteorSpell active while sandbox enabled")
+	runner.assertEq(save.turretPads[0], "frostSpire", "frostSpire active while sandbox enabled")
+	runner.assertEq(save.slottedFacilities[0], "forgeFacility", "forgeFacility active while sandbox enabled")
+
 	save.setSandboxUnlockAll(false)
+	runner.assertEq(save.equippedHero, "knightHero", "disabling sandbox reverts unowned hero immediately")
+	runner.assertEq(save.equippedTroops.size(), 3, "disabling sandbox keeps 3 equipped troops")
+	runner.assertTrue(not save.equippedTroops.has("tankTroop"), "disabling sandbox strips unowned troop")
+	runner.assertEq(save.equippedSpells.size(), 2, "disabling sandbox keeps 2 equipped spells")
+	runner.assertTrue(not save.equippedSpells.has("meteorSpell"), "disabling sandbox strips unowned spell")
+	runner.assertEq(save.turretPads[0], "", "disabling sandbox clears unowned turret pad")
+	runner.assertEq(save.slottedFacilities[0], "", "disabling sandbox clears unowned slotted facility")
+
+	# Verify persisted disk state matches sanitized in-memory state after reload.
+	runner.assertTrue(save.loadSave(testSavePath), "reload after disabling sandbox succeeds")
+	runner.assertEq(save.equippedHero, "knightHero", "reloaded hero stays knightHero")
+	runner.assertTrue(not save.equippedTroops.has("tankTroop"), "reloaded troops stay sanitized")
+	runner.assertTrue(not save.equippedSpells.has("meteorSpell"), "reloaded spells stay sanitized")
+	runner.assertEq(save.turretPads[0], "", "reloaded turret pad stays cleared")
+	runner.assertEq(save.slottedFacilities[0], "", "reloaded facility slot stays cleared")
 
 	save.savePath = save.defaultSavePath
 	removeTempSave(testSavePath)
@@ -268,7 +298,8 @@ func testCorruptedSaveRecovery(runner: SceneTree) -> void:
 	var partialFile: FileAccess = FileAccess.open(testSavePath, FileAccess.WRITE)
 	partialFile.store_string(JSON.stringify(partialPayload))
 	partialFile.close()
-	save.loadSave(testSavePath)
+	var loadedPartial: bool = save.loadSave(testSavePath)
+	runner.assertTrue(loadedPartial, "partial JSON with omitted schemaVersion salvages and returns true")
 
 	runner.assertEq(save.gold, 0, "negative gold clamped to 0")
 	runner.assertEq(save.fortressTier, 3, "out-of-range fortressTier clamped to 3")
@@ -282,6 +313,51 @@ func testCorruptedSaveRecovery(runner: SceneTree) -> void:
 	runner.assertTrue(not save.turretPads.has("phantomTurret"), "unknown turret stripped from pads")
 	runner.assertTrue(save.isUnlocked("hero", "knightHero"), "starter hero restored on partial save")
 	runner.assertTrue(not save.isUnlocked("hero", "ghostHero"), "unknown hero stripped from unlocks")
+
+	# Case 3: Mismatched schemaVersion values reject load and restore starter defaults.
+	for badVersion in [99, "bad", 1.5, 0]:
+		var badSchemaPayload: Dictionary = {
+			"schemaVersion": badVersion,
+			"gold": 777,
+			"fortressTier": 3
+		}
+		var schemaFile: FileAccess = FileAccess.open(testSavePath, FileAccess.WRITE)
+		schemaFile.store_string(JSON.stringify(badSchemaPayload))
+		schemaFile.close()
+		var loadedSchema: bool = save.loadSave(testSavePath)
+		runner.assertTrue(not loadedSchema, "mismatched schemaVersion must return false: " + str(badVersion))
+		runner.assertEq(save.gold, 0, "mismatched schemaVersion restores gold 0: " + str(badVersion))
+		runner.assertEq(save.fortressTier, 1, "mismatched schemaVersion restores tier 1: " + str(badVersion))
+
+	# Case 4: Non-Dictionary JSON root ([1, 2, 3]) returns false and recovers cleanly.
+	var arrayRootFile: FileAccess = FileAccess.open(testSavePath, FileAccess.WRITE)
+	arrayRootFile.store_string("[1, 2, 3]")
+	arrayRootFile.close()
+	var loadedArray: bool = save.loadSave(testSavePath)
+	runner.assertTrue(not loadedArray, "array root JSON must return false")
+	runner.assertEq(save.gold, 0, "array root JSON recovers gold 0")
+	runner.assertEq(save.fortressTier, 1, "array root JSON recovers tier 1")
+	runner.assertEq(save.equippedHero, "knightHero", "array root JSON recovers equippedHero")
+
+	# Case 5: Wrong-typed scalar/container fields fall back cleanly without crashing.
+	var wrongTypesPayload: Dictionary = {
+		"schemaVersion": 1,
+		"gold": "lots",
+		"facilityLevels": [],
+		"unlockedHeroes": 42,
+		"tutorialCompleted": "yes",
+		"masterVolume": "loud"
+	}
+	var wrongTypesFile: FileAccess = FileAccess.open(testSavePath, FileAccess.WRITE)
+	wrongTypesFile.store_string(JSON.stringify(wrongTypesPayload))
+	wrongTypesFile.close()
+	var loadedWrongTypes: bool = save.loadSave(testSavePath)
+	runner.assertTrue(loadedWrongTypes, "valid schema with wrong-typed fields still loads safely")
+	runner.assertEq(save.gold, 0, "non-numeric gold falls back to 0")
+	runner.assertTrue(save.isUnlocked("hero", "knightHero"), "non-array unlockedHeroes restores starter")
+	runner.assertEq(int(save.facilityLevels.get("barracksFacility", 0)), 1, "non-dict facilityLevels restores barracks Lv 1")
+	runner.assertTrue(not save.tutorialCompleted, "non-bool tutorialCompleted falls back to false")
+	runner.assertApprox(save.masterVolume, 0.8, 0.001, "non-numeric masterVolume falls back to 0.8")
 
 	save.savePath = save.defaultSavePath
 	removeTempSave(testSavePath)
