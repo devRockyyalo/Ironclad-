@@ -16,6 +16,17 @@ func runSuite(runner: SceneTree) -> void:
 func getCatalog(runner: SceneTree) -> Node:
 	return runner.root.get_node_or_null("gameCatalog")
 
+# Sprites allowed to contain intentional violet/purple/burgundy art pixels.
+const intentionalPurpleSprites: Array[String] = [
+	"res://assets/sprites/heroes/summonerHero.png",
+	"res://assets/sprites/icons/summonerHero.png",
+	"res://assets/sprites/troops/mageTroop.png",
+	"res://assets/sprites/icons/mageTroop.png",
+	"res://assets/sprites/enemies/harpyScout.png",
+	"res://assets/sprites/enemies/hexArcher.png",
+	"res://assets/sprites/enemies/summonImp.png"
+]
+
 func inspectSpriteAsset(runner: SceneTree, resPath: String, requireTransparency: bool, expectedSize: Vector2i = Vector2i.ZERO) -> void:
 	var absPath: String = ProjectSettings.globalize_path(resPath)
 	var fileExists: bool = FileAccess.file_exists(resPath) or FileAccess.file_exists(absPath)
@@ -46,7 +57,9 @@ func inspectSpriteAsset(runner: SceneTree, resPath: String, requireTransparency:
 
 	var hasTransparent: bool = false
 	var hasOpaque: bool = false
-	var magentaPixelCount: int = 0
+	var brightMagentaCount: int = 0
+	var plumLeakCount: int = 0
+	var checkStrictMagenta: bool = not intentionalPurpleSprites.has(resPath)
 	var width: int = img.get_width()
 	var height: int = img.get_height()
 	for y in range(height):
@@ -56,14 +69,21 @@ func inspectSpriteAsset(runner: SceneTree, resPath: String, requireTransparency:
 				hasTransparent = true
 			elif c.a > 0.5:
 				hasOpaque = true
-				# Flag leftover chroma-key magenta pixels (hot pink background leakage).
+				# Flag bright hot-pink chroma-key leakage across all 85 PNGs.
 				if c.r > 0.85 and c.b > 0.85 and c.g < 0.25:
-					magentaPixelCount += 1
+					brightMagentaCount += 1
+				# Flag shadowed/balanced pink and plum chroma pockets on non-purple sprites.
+				if checkStrictMagenta:
+					var magDominance: float = minf(c.r, c.b) - c.g
+					if magDominance > 0.14 and absf(c.r - c.b) < 0.26:
+						plumLeakCount += 1
 
 	runner.assertTrue(hasOpaque, "sprite must contain visible opaque pixels: " + resPath)
 	if requireTransparency:
 		runner.assertTrue(hasTransparent, "sprite must have transparent pixels: " + resPath)
-	runner.assertEq(magentaPixelCount, 0, "sprite must have zero leftover magenta chroma pixels: " + resPath)
+	runner.assertEq(brightMagentaCount, 0, "sprite must have zero bright magenta chroma pixels: " + resPath)
+	if checkStrictMagenta:
+		runner.assertEq(plumLeakCount, 0, "non-purple sprite must have zero pink/plum chroma pocket pixels: " + resPath)
 
 func makeSolidTexture(width: int, height: int, fill: Color) -> ImageTexture:
 	var img: Image = Image.create(width, height, false, Image.FORMAT_RGBA8)
@@ -141,9 +161,10 @@ func testSpriteSheetHelperFallback(runner: SceneTree) -> void:
 		runner.assertTrue(sheetFrames.has_animation(animName), "sheet frames must include animation: " + animName)
 		runner.assertEq(sheetFrames.get_frame_count(animName), 4, "256x192 sheet must slice 4 frames for: " + animName)
 
-	# Single-frame textures (64x64, 128x128 boss, 32x32 odd undersized)
+	# Single-frame textures (64x64, 96x96 golem, 128x128 boss, 32x32 odd undersized)
 	var singleCases: Array[Array] = [
 		["64x64", makeSolidTexture(64, 64, Color(0.8, 0.3, 0.2, 1.0))],
+		["96x96", makeSolidTexture(96, 96, Color(0.3, 0.7, 0.8, 1.0))],
 		["128x128", makeSolidTexture(128, 128, Color(0.5, 0.5, 0.9, 1.0))],
 		["32x32", makeSolidTexture(32, 32, Color(0.9, 0.8, 0.2, 1.0))]
 	]

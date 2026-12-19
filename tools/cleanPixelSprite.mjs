@@ -172,7 +172,8 @@ function getColorDist(r, g, b, br, bg, bb) {
 	return Math.sqrt(dr * dr + dg * dg + db * db);
 }
 
-function stripMagentaBackground(image) {
+function stripMagentaBackground(image, options = {}) {
+	const aggressivePockets = Boolean(options.aggressivePockets);
 	const { width, height, rgba } = image;
 	const total = width * height;
 	const [bgR, bgG, bgB] = sampleCornerBg(rgba, width, height);
@@ -216,7 +217,7 @@ function stripMagentaBackground(image) {
 		if (y < height - 1) pushIfMatch(idx + width, false);
 	}
 
-	// Pass 2: Detect enclosed magenta pockets (bowstrings, tower struts, staff loops).
+	// Pass 2: Detect enclosed magenta pockets (bowstrings, tower struts, eaves, braziers).
 	qHead = 0;
 	qTail = 0;
 	for (let idx = 0; idx < total; idx++) {
@@ -226,8 +227,15 @@ function stripMagentaBackground(image) {
 		const g = rgba[i + 1];
 		const b = rgba[i + 2];
 		const mag = getMagentaScore(r, g, b);
+		const rbDiff = Math.abs(r - b);
 		const dist = getColorDist(r, g, b, bgR, bgG, bgB);
-		if (dist < 85 || (mag > 110 && r > 160 && b > 160 && g < 95)) {
+		const isStandardSeed = dist < 85 || (mag > 110 && r > 160 && b > 160 && g < 95);
+		// Aggressive mode clears shadowed pink/plum cutouts on sheets without purple art.
+		const isAggressiveSeed = aggressivePockets && (
+			(mag > 28 && rbDiff < 85) ||
+			(mag > 20 && r > 85 && b > 55 && g < r - 32 && rbDiff < 90)
+		);
+		if (isStandardSeed || isAggressiveSeed) {
 			transparentMask[idx] = 1;
 			queue[qTail++] = idx;
 		}
@@ -248,7 +256,10 @@ function stripMagentaBackground(image) {
 			const g = rgba[ni + 1];
 			const b = rgba[ni + 2];
 			const mag = getMagentaScore(r, g, b);
-			if (mag > 78 && r > 135 && b > 135 && g < 115) {
+			const rbDiff = Math.abs(r - b);
+			const expandStandard = mag > 78 && r > 135 && b > 135 && g < 115;
+			const expandAggressive = aggressivePockets && mag > 14 && rbDiff < 90 && r > g + 16 && b > g + 14;
+			if (expandStandard || expandAggressive) {
 				transparentMask[nIdx] = 1;
 				queue[qTail++] = nIdx;
 			}
@@ -330,19 +341,31 @@ function stripMagentaBackground(image) {
 		}
 	}
 
-	// Pass 4: Guard against any isolated bright magenta JPEG speck inside outlines.
+	// Pass 4: Guard against residual bright magenta specs, plus plum cleanup on non-purple sheets.
 	for (let idx = 0; idx < total; idx++) {
 		const i = idx * 4;
 		if (rgba[i + 3] === 0) continue;
 		const r = rgba[i];
 		const g = rgba[i + 1];
 		const b = rgba[i + 2];
+		const mag = getMagentaScore(r, g, b);
+		const rbDiff = Math.abs(r - b);
 		if (r > 195 && b > 195 && g < 85) {
-			const lum = Math.round((r + g + b) * 0.15);
-			rgba[i] = lum;
-			rgba[i + 1] = lum;
-			rgba[i + 2] = lum;
+			rgba[i] = 0;
+			rgba[i + 1] = 0;
+			rgba[i + 2] = 0;
 			rgba[i + 3] = 0;
+		} else if (aggressivePockets && mag > 12 && rbDiff < 90 && r > g + 14 && b > g + 12) {
+			if (mag > 22) {
+				rgba[i] = 0;
+				rgba[i + 1] = 0;
+				rgba[i + 2] = 0;
+				rgba[i + 3] = 0;
+			} else {
+				const neutral = Math.round(g + 4);
+				rgba[i] = Math.min(r, neutral);
+				rgba[i + 2] = Math.min(b, neutral);
+			}
 		}
 	}
 
@@ -580,17 +603,31 @@ function resampleCrispPixelArt(src, targetW, targetH, options = {}) {
 		}
 	}
 
-	// Final hard cleanup pass for any residual bright magenta pixels.
+	// Final hard cleanup pass for any residual bright magenta or aggressive plum cast.
+	const aggressivePockets = Boolean(options.aggressivePockets);
 	for (let i = 0; i < out.length; i += 4) {
 		if (out[i + 3] === 0) continue;
 		const r = out[i];
 		const g = out[i + 1];
 		const b = out[i + 2];
+		const mag = getMagentaScore(r, g, b);
+		const rbDiff = Math.abs(r - b);
 		if (r > 205 && b > 205 && g < 70) {
 			out[i] = 0;
 			out[i + 1] = 0;
 			out[i + 2] = 0;
 			out[i + 3] = 0;
+		} else if (aggressivePockets && mag > 14 && rbDiff < 90 && r > g + 14 && b > g + 12) {
+			if (mag > 22) {
+				out[i] = 0;
+				out[i + 1] = 0;
+				out[i + 2] = 0;
+				out[i + 3] = 0;
+			} else {
+				const neutral = Math.round(g + 4);
+				out[i] = Math.min(r, neutral);
+				out[i + 2] = Math.min(b, neutral);
+			}
 		}
 	}
 	return out;
@@ -700,16 +737,26 @@ function processSheet(config) {
 	}
 	console.log(`Cleaning ${config.label} (${config.cols}x${config.rows})...`);
 	const raw = decodeImageToRgba(fullSrc);
-	const cleaned = stripMagentaBackground(raw);
+	const needsConservative = config.outputs.some((o) => o.aggressivePockets === false);
+	const rawBackup = needsConservative ? new Uint8Array(raw.rgba) : null;
+	const cleaned = stripMagentaBackground(raw, { aggressivePockets: config.aggressivePockets });
 	const { xs, ys } = computeSplitBounds(cleaned, config.cols, config.rows);
+	const rawConservative = needsConservative
+		? stripMagentaBackground({ width: raw.width, height: raw.height, rgba: rawBackup }, { aggressivePockets: false })
+		: null;
 
 	for (const entry of config.outputs) {
+		const useAggressive = entry.aggressivePockets ?? config.aggressivePockets;
+		const srcSheet = (useAggressive === false && rawConservative) ? rawConservative : cleaned;
 		const x0 = xs[entry.col];
 		const x1 = xs[entry.col + 1];
 		const y0 = ys[entry.row];
 		const y1 = ys[entry.row + 1];
-		const tight = extractTightCell(cleaned, x0, y0, x1, y1);
-		const finalRgba = resampleCrispPixelArt(tight, entry.width, entry.height, entry.options);
+		const tight = extractTightCell(srcSheet, x0, y0, x1, y1);
+		const finalRgba = resampleCrispPixelArt(tight, entry.width, entry.height, {
+			...entry.options,
+			aggressivePockets: useAggressive
+		});
 		for (const outRel of entry.targets) {
 			const outAbs = path.join(spritesRoot, outRel);
 			saveRgbaPng(outAbs, entry.width, entry.height, finalRgba);
@@ -728,6 +775,7 @@ function runPipeline() {
 		fileName: 'fortress_keeps_spritesheet_1797691181008.jpg',
 		cols: 3,
 		rows: 1,
+		aggressivePockets: true,
 		outputs: [
 			{ col: 0, row: 0, width: 128, height: 128, options: { padX: 4, padTop: 4, padBottom: 6, align: 'bottom' }, targets: ['fortress/tier1_keep.png'] },
 			{ col: 1, row: 0, width: 128, height: 128, options: { padX: 4, padTop: 4, padBottom: 6, align: 'bottom' }, targets: ['fortress/tier2_keep.png'] },
@@ -772,15 +820,16 @@ function runPipeline() {
 		fileName: 'fortress_turrets_spritesheet_crisp_1797691280205.jpg',
 		cols: 4,
 		rows: 2,
+		aggressivePockets: true,
 		outputs: [
 			{ col: 0, row: 0, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/archerTower_head.png', 'icons/archerTower.png'], baseTarget: 'turrets/archerTower_base.png', baseAccent: [142, 98, 52] },
 			{ col: 1, row: 0, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/cannonTower_head.png', 'icons/cannonTower.png'], baseTarget: 'turrets/cannonTower_base.png', baseAccent: [164, 170, 182], baseStyle: 'rivet' },
 			{ col: 2, row: 0, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/frostSpire_head.png', 'icons/frostSpire.png'], baseTarget: 'turrets/frostSpire_base.png', baseAccent: [104, 210, 245] },
 			{ col: 3, row: 0, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/flameBrazier_head.png', 'icons/flameBrazier.png'], baseTarget: 'turrets/flameBrazier_base.png', baseAccent: [232, 118, 44] },
-			{ col: 0, row: 1, width: 64, height: 64, options: { padX: 2, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/lightningCoil_head.png', 'icons/lightningCoil.png'], baseTarget: 'turrets/lightningCoil_base.png', baseAccent: [212, 146, 68], baseStyle: 'rivet' },
-			{ col: 1, row: 1, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/ballistaTower_head.png', 'icons/ballistaTower.png'], baseTarget: 'turrets/ballistaTower_base.png', baseAccent: [168, 122, 66] },
+			{ col: 0, row: 1, width: 64, height: 64, aggressivePockets: false, options: { padX: 2, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/lightningCoil_head.png', 'icons/lightningCoil.png'], baseTarget: 'turrets/lightningCoil_base.png', baseAccent: [212, 146, 68], baseStyle: 'rivet' },
+			{ col: 1, row: 1, width: 64, height: 64, aggressivePockets: false, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/ballistaTower_head.png', 'icons/ballistaTower.png'], baseTarget: 'turrets/ballistaTower_base.png', baseAccent: [168, 122, 66] },
 			{ col: 2, row: 1, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/mortarTower_head.png', 'icons/mortarTower.png'], baseTarget: 'turrets/mortarTower_base.png', baseAccent: [102, 108, 118], baseStyle: 'rivet' },
-			{ col: 3, row: 1, width: 64, height: 64, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/bannerTower_head.png', 'icons/bannerTower.png'], baseTarget: 'turrets/bannerTower_base.png', baseAccent: [218, 178, 66] }
+			{ col: 3, row: 1, width: 64, height: 64, aggressivePockets: false, options: { padX: 3, padTop: 2, padBottom: 3, align: 'bottom' }, targets: ['turrets/bannerTower_head.png', 'icons/bannerTower.png'], baseTarget: 'turrets/bannerTower_base.png', baseAccent: [218, 178, 66] }
 		]
 	});
 
@@ -804,6 +853,7 @@ function runPipeline() {
 		fileName: 'iron_ram_boss_sprite_topdown_1797691201477.jpg',
 		cols: 1,
 		rows: 1,
+		aggressivePockets: true,
 		outputs: [
 			{ col: 0, row: 0, width: 128, height: 128, options: { padX: 4, padTop: 4, padBottom: 4, align: 'bottom' }, targets: ['enemies/ironRamBoss.png'] }
 		]
