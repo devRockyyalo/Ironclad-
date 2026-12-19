@@ -71,10 +71,11 @@ func freeSceneNode(node: Node) -> void:
 func worldToScreen(worldPos: Vector2) -> Vector2:
 	return (worldPos - Vector2(800.0, 450.0)) * 0.8 + Vector2(640.0, 360.0)
 
-func makeScreenTouch(idx: int, pressed: bool, pos: Vector2) -> InputEventScreenTouch:
+func makeScreenTouch(idx: int, pressed: bool, pos: Vector2, canceled: bool = false) -> InputEventScreenTouch:
 	var ev: InputEventScreenTouch = InputEventScreenTouch.new()
 	ev.index = idx
 	ev.pressed = pressed
+	ev.canceled = canceled
 	ev.position = pos
 	return ev
 
@@ -151,6 +152,36 @@ func testMultiTouchIsolation(runner: SceneTree) -> void:
 
 	# Cleanup touch 1 cleanly via cancel zone.
 	dragCtrl.endDrag(1, Vector2(600.0, 660.0))
+
+	# Android InputEventScreenTouch.canceled mid-drag over arena must cancel without deploying/casting.
+	var canceledCount: Array = [0]
+	dragCtrl.dragCanceled.connect(func(): canceledCount[0] = int(canceledCount[0]) + 1)
+	runner.assertTrue(scene.handleInputEvent(makeScreenTouch(0, true, joyCenter)), "touch 0 re-captures joystick")
+	runner.assertTrue(scene.handleInputEvent(makeScreenDrag(0, joyCenter + Vector2(60.0, 0.0))), "touch 0 pulls joystick right again")
+	runner.assertTrue(joystick.getMoveVector().x > 0.7, "touch 0 vector > 0.7 before Android cancel")
+
+	var arenaDropPos: Vector2 = worldToScreen(Vector2(920.0, 420.0))
+	var energyBeforeCancel: float = battle.energy
+	var troopsBeforeCancel: int = battle.playerTroops.size()
+	runner.assertTrue(dragCtrl.beginCardDrag("troop", "warriorTroop", 1, Vector2(500.0, 660.0)), "touch 1 starts troop drag for cancel test")
+	runner.assertTrue(dragCtrl.updateDrag(1, arenaDropPos), "touch 1 drags troop over arena")
+	runner.assertTrue(scene.handleInputEvent(makeScreenTouch(1, false, arenaDropPos, true)), "Android canceled touch 1 is handled")
+	runner.assertTrue(not dragCtrl.isDragging and dragCtrl.dragTouchIndex == -1, "canceled touch 1 clears active drag")
+	runner.assertEq(int(canceledCount[0]), 1, "canceled touch 1 emits dragCanceled")
+	runner.assertApprox(battle.energy, energyBeforeCancel, 0.01, "canceled troop drag does not spend Energy")
+	runner.assertEq(battle.playerTroops.size(), troopsBeforeCancel, "canceled troop drag does not deploy units")
+	runner.assertTrue(not battle.fortress.highlightDeployZone, "canceled troop drag clears Deploy Zone highlight")
+	runner.assertTrue(joystick.getMoveVector().x > 0.7 and joystick.activeTouchIndex == 0, "touch 0 joystick remains intact after touch 1 cancel")
+
+	# Also verify Android canceled spell drag over arena does not cast or spend cooldown.
+	battle.spellSys.cooldowns["fireNova"] = 0.0
+	runner.assertTrue(dragCtrl.beginCardDrag("spell", "fireNova", 1, Vector2(820.0, 660.0)), "touch 1 starts fireNova drag for cancel test")
+	runner.assertTrue(dragCtrl.updateDrag(1, enemyScreen), "touch 1 drags fireNova over enemy")
+	runner.assertTrue(scene.handleInputEvent(makeScreenTouch(1, false, enemyScreen, true)), "Android canceled spell touch 1 is handled")
+	runner.assertEq(int(canceledCount[0]), 2, "canceled spell touch 1 emits dragCanceled")
+	runner.assertApprox(battle.spellSys.getCooldownRemaining("fireNova"), 0.0, 0.01, "canceled spell drag does not trigger cooldown")
+	runner.assertTrue(joystick.getMoveVector().x > 0.7 and joystick.activeTouchIndex == 0, "touch 0 joystick remains intact after spell cancel")
+
 	freeSceneNode(scene)
 
 # --- Test 2: Deploy Clamping, Instant Global Spell Tap, and Cancel Zone ---

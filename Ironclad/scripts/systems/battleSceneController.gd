@@ -185,6 +185,15 @@ func handleInputEvent(event: InputEvent) -> bool:
 			return hud.joystick.handlePointerEvent(event)
 		return false
 
+	if kind == "cancel":
+		if dragCtrl != null and dragCtrl.isDragging and pointerIdx == dragCtrl.dragTouchIndex:
+			dragCtrl.cancelActiveDrag()
+			return true
+		if hud.joystick != null and pointerIdx == hud.joystick.activeTouchIndex:
+			hud.joystick.resetJoystick()
+			return true
+		return false
+
 	if kind == "release":
 		if dragCtrl != null and dragCtrl.isDragging and pointerIdx == dragCtrl.dragTouchIndex:
 			return dragCtrl.endDrag(pointerIdx, screenPos)
@@ -208,7 +217,8 @@ func handleInputEvent(event: InputEvent) -> bool:
 func extractPointerInfo(event: InputEvent) -> Dictionary:
 	if event is InputEventScreenTouch:
 		var touchEv: InputEventScreenTouch = event
-		return {"kind": "press" if touchEv.pressed else "release", "index": touchEv.index, "pos": touchEv.position}
+		var touchKind: String = "press" if touchEv.pressed else ("cancel" if touchEv.canceled else "release")
+		return {"kind": touchKind, "index": touchEv.index, "pos": touchEv.position}
 	if event is InputEventScreenDrag:
 		var dragEv: InputEventScreenDrag = event
 		return {"kind": "move", "index": dragEv.index, "pos": dragEv.position}
