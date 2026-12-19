@@ -178,7 +178,7 @@ func testBarricadeBlockingAndFlyingBypass(runner: SceneTree) -> void:
 	runner.assertTrue(fortress.health.currentHp < fortHpBeforeArcher, "hexArcher ranged attack damages Fortress")
 	runner.assertApprox(archer.health.currentHp, archerHpBefore, 0.01, "hexArcher ranged hit does NOT trigger melee thorns")
 
-	# 5b. Ranged hexArcher & flying harpyScout delegate to battleRef.spawnEnemyProjectile when provided.
+	# 5b. Ranged hexArcher & flying harpyScout delegate to battleRef.spawnEnemyProjectile and avoid thorns.
 	var projBattle: mockBattle = mockBattle.new()
 	var archerDelegated: Node2D = enemyScene.instantiate()
 	archerDelegated.setup(catalog.getEnemy("hexArcher"), 1.0, Vector2(1030.0, 395.0))
@@ -187,15 +187,41 @@ func testBarricadeBlockingAndFlyingBypass(runner: SceneTree) -> void:
 	runner.assertEq(projBattle.enemyProjectiles.size(), 1, "hexArcher delegates ranged shot via spawnEnemyProjectile")
 	runner.assertEq(bool(projBattle.enemyProjectiles[0]["isMelee"]), false, "delegated enemy projectile marks isMelee=false")
 
+	var harpyDelegated: Node2D = enemyScene.instantiate()
+	harpyDelegated.setup(catalog.getEnemy("harpyScout"), 1.0, Vector2(900.0, 395.0))
+	toFree.append(harpyDelegated)
+	var harpyDelegatedHpBefore: float = harpyDelegated.health.currentHp
+	harpyDelegated.tickEnemy(0.1, fortress, [], [], projBattle)
+	runner.assertEq(projBattle.enemyProjectiles.size(), 2, "harpyScout delegates ranged shot via spawnEnemyProjectile")
+	runner.assertEq(str(projBattle.enemyProjectiles[1]["enemyId"]), "harpyScout", "delegated projectile identifies harpyScout")
+	runner.assertEq(bool(projBattle.enemyProjectiles[1]["isMelee"]), false, "delegated harpyScout projectile marks isMelee=false")
+	runner.assertApprox(harpyDelegated.health.currentHp, harpyDelegatedHpBefore, 0.01, "delegated harpyScout shot takes no melee thorns")
+
+	var harpyDirect: Node2D = enemyScene.instantiate()
+	harpyDirect.setup(catalog.getEnemy("harpyScout"), 1.0, Vector2(900.0, 395.0))
+	toFree.append(harpyDirect)
+	var harpyDirectHpBefore: float = harpyDirect.health.currentHp
+	var fortHpBeforeHarpy: float = fortress.health.currentHp
+	var harpyDirectRes: Dictionary = harpyDirect.tickEnemy(0.1, fortress, [], [], null)
+	runner.assertTrue(bool(harpyDirectRes.get("attacked", false)), "harpyScout attacks Fortress directly when no battleRef")
+	runner.assertEq(str(harpyDirectRes.get("targetKind", "")), "fortress", "harpyScout targets Fortress directly")
+	runner.assertTrue(fortress.health.currentHp < fortHpBeforeHarpy, "harpyScout direct ranged attack damages Fortress")
+	runner.assertApprox(harpyDirect.health.currentHp, harpyDirectHpBefore, 0.01, "harpyScout direct ranged hit does NOT trigger melee thorns")
+
 	# 6. Shield Tank taunt override pulls enemy away from closer non-taunting defender.
+	var warrior: Node2D = troopScene.instantiate()
+	warrior.setup(catalog.getTroop("warriorTroop"), Vector2(1050.0, 395.0))
+	toFree.append(warrior)
+	var warriorHpBefore: float = warrior.health.currentHp
 	var tank: Node2D = troopScene.instantiate()
 	tank.setup(catalog.getTroop("tankTroop"), Vector2(1200.0, 395.0))
 	toFree.append(tank)
 	var wolf: Node2D = enemyScene.instantiate()
 	wolf.setup(catalog.getEnemy("direWolf"), 1.0, Vector2(1100.0, 395.0))
 	toFree.append(wolf)
-	wolf.tickEnemy(0.2, fortress, [tank], [barricade], null)
-	runner.assertTrue(wolf.global_position.x > 1100.0, "taunted direWolf turns toward Shield Tank within 135px")
+	wolf.tickEnemy(0.2, fortress, [warrior, tank], [barricade], null)
+	runner.assertTrue(wolf.global_position.x > 1100.0, "taunted direWolf pulls toward Shield Tank (100px) over closer warrior (50px)")
+	runner.assertApprox(warrior.health.currentHp, warriorHpBefore, 0.01, "closer non-taunting warrior is ignored while taunted")
 
 	freeAll(toFree)
 
