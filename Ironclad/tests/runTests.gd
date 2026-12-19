@@ -53,6 +53,9 @@ func runAllTests() -> void:
 	var catalogSaveSuite: RefCounted = load("res://tests/testCatalogAndSave.gd").new()
 	catalogSaveSuite.runSuite(self)
 
+	var spritesShadersSuite: RefCounted = load("res://tests/testSpritesAndShaders.gd").new()
+	spritesShadersSuite.runSuite(self)
+
 	print("-------------------------------------")
 	print("Summary: %d passed, %d failed" % [passedCount, failedCount])
 	if failedCount > 0:
