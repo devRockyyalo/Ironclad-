@@ -71,6 +71,9 @@ func runAllTests() -> void:
 	var spellsBattleSuite: RefCounted = load("res://tests/testSpellsUpgradesAndBattle.gd").new()
 	spellsBattleSuite.runSuite(self)
 
+	var touchTutorialSuite: RefCounted = load("res://tests/testTouchAndTutorial.gd").new()
+	touchTutorialSuite.runSuite(self)
+
 	print("-------------------------------------")
 	print("Summary: %d passed, %d failed" % [passedCount, failedCount])
 	if failedCount > 0:

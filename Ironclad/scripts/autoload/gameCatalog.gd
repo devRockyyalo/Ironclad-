@@ -947,7 +947,7 @@ func buildLevels() -> void:
 	tut.firstClearGold = 80
 	tut.replayGold = 20
 	tut.waves.assign([
-		makeWave(1, ["goblinRaider"], 6, 1.8, "south"),
+		makeWave(1, ["goblinRaider"], 6, 1.8, "east"),
 		makeWave(2, ["goblinRaider", "direWolf"], 8, 1.5, "any")
 	])
 	addLevel(tut)
