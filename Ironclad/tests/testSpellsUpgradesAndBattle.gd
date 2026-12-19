@@ -540,3 +540,95 @@ func testBattleEndPayoutAndEnergy(runner: SceneTree) -> void:
 
 	bmDeathGem.free()
 	bmEdge.free()
+
+	# 8d. Freed-instance regressions (mid-flight projectile target/attacker freed) + combat/HUD polish.
+	var bmFreed: Node2D = makeBattle(runner, mockSave.new(), "level1_1")
+	clearSpawnedEnemies(bmFreed)
+	bmFreed.waveSys.spawnTimer = 999.0
+
+	var freedFoe: enemyUnit = enemyUnit.new()
+	freedFoe.setup(catalog.getEnemy("goblinRaider"), 1.0, Vector2(1040.0, 395.0))
+	var freedCfg: Dictionary = {
+		"turretId": "archerTower",
+		"startPos": Vector2(800.0, 395.0),
+		"targetPos": freedFoe.global_position,
+		"target": freedFoe,
+		"ownerHero": freedFoe,
+		"speed": 500.0,
+		"damage": 20.0,
+		"damageMult": 1.0,
+		"splashRadius": 0.0,
+		"pierceCount": 1,
+		"canHitFlying": true
+	}
+	var liveProj: projectileUnit = bmFreed.spawnProjectile(freedCfg)
+	freedFoe.free()
+	var staticHits: Array = projectileUnit.resolveImpactAt(freedCfg, Vector2(1040.0, 395.0), [], {})
+	runner.assertEq(staticHits.size(), 0, "resolveImpactAt with freed target returns empty hits cleanly")
+	var arrivedFreed: bool = false
+	for _step in range(12):
+		if liveProj.tickProjectile(0.1, [], {}):
+			arrivedFreed = true
+			break
+	runner.assertTrue(arrivedFreed, "Homing projectile finishes cleanly after target is freed")
+
+	# Enemy ranged projectile with freed target troop AND freed attacker settles cleanly.
+	var freedTroop: troopUnit = troopUnit.new()
+	freedTroop.setup(catalog.getTroop("warriorTroop"), Vector2(900.0, 395.0))
+	var freedArcher: enemyUnit = enemyUnit.new()
+	freedArcher.setup(catalog.getEnemy("hexArcher"), 1.0, Vector2(1100.0, 395.0))
+	bmFreed.spawnEnemyProjectile({
+		"startPos": Vector2(1100.0, 395.0),
+		"targetPos": Vector2(900.0, 395.0),
+		"target": freedTroop,
+		"targetKind": "defender",
+		"damage": 12.0,
+		"speed": 600.0,
+		"attacker": freedArcher
+	})
+	freedTroop.free()
+	freedArcher.free()
+	for _ep in range(8):
+		bmFreed.tickEnemyProjectiles(0.1)
+	runner.assertEq(bmFreed.enemyProjectiles.size(), 0, "Enemy projectile with freed target & attacker settles without error")
+
+	# Hero Aegis Overdrive & Battle Enrage boost Hero and Troop attack speed.
+	var baseAtkInterval: float = combatComponent.computeAttackInterval(bmFreed.hero.template.attackRate, 1.0)
+	bmFreed.hero.ultimateCharge = 100.0
+	bmFreed.hero.tryCastUltimate([], {}, bmFreed)
+	var dummyFoe: enemyUnit = enemyUnit.new()
+	bmFreed.enemyLayer.add_child(dummyFoe)
+	dummyFoe.setup(catalog.getEnemy("armoredOrc"), 2.0, bmFreed.hero.global_position + Vector2(24.0, 0.0))
+	bmFreed.enemies.append(dummyFoe)
+	bmFreed.hero.attackCooldown = 0.0
+	bmFreed.hero.tickHero(0.05, Vector2.ZERO, bmFreed.enemies, bmFreed.getCombinedMods(), bmFreed)
+	runner.assertTrue(bmFreed.hero.attackCooldown < baseAtkInterval - 0.1, "Aegis Overdrive reduces Hero attackCooldown (+35% attack speed)")
+
+	# Hero Hall cached respawn multiplier applies even when killed without passing mods.
+	bmFreed.hero.tickHero(0.05, Vector2.ZERO, [], {"heroRespawnMult": 0.5}, bmFreed)
+	bmFreed.hero.applyIncomingDamage(99999.0)
+	runner.assertTrue(bmFreed.hero.isRespawning, "Hero enters respawn on lethal untagged hit")
+	runner.assertApprox(bmFreed.hero.respawnTimer, bmFreed.hero.template.respawnTime * 0.5, 0.05, "Hero respawn honors cached Hero Hall respawn multiplier")
+
+	# battleHudUi prevents multi-touch double-pick on Level-Up modal and caches ULT StyleBox.
+	var hudCheck: battleHudUi = battleHudUi.new()
+	hudCheck.ensureUiBuilt()
+	var pickCounts: Array = [0]
+	hudCheck.upgradeCardChosen.connect(func(_c: upgradeCardTemplate):
+		pickCounts[0] = int(pickCounts[0]) + 1
+	)
+	var sampleChoices: Array = [catalog.getUpgrade("turretDamage"), catalog.getUpgrade("turretFireRate")]
+	hudCheck.showLevelUpModal(sampleChoices)
+	var cardBtns: Array[Node] = hudCheck.upgradeCardsRow.get_children()
+	runner.assertEq(cardBtns.size(), 2, "showLevelUpModal builds choice buttons")
+	(cardBtns[0] as Button).pressed.emit()
+	(cardBtns[1] as Button).pressed.emit()
+	runner.assertEq(int(pickCounts[0]), 1, "Multi-touch second upgrade press in same modal is ignored")
+	hudCheck.updateFromSnapshot(bmFreed.getHudSnapshot(), 0.0)
+	var firstUltStyle: StyleBox = hudCheck.ultButton.get_theme_stylebox("normal")
+	hudCheck.updateFromSnapshot(bmFreed.getHudSnapshot(), 0.0)
+	var secondUltStyle: StyleBox = hudCheck.ultButton.get_theme_stylebox("normal")
+	runner.assertTrue(firstUltStyle == secondUltStyle, "HUD reuses cached ULT StyleBox across frames without per-frame allocation")
+
+	hudCheck.free()
+	bmFreed.free()

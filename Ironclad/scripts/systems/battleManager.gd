@@ -214,6 +214,10 @@ func clearBattleWorld() -> void:
 		if fortress.health.damaged.is_connected(sigCall):
 			fortress.health.damaged.disconnect(sigCall)
 
+	for proj in projectilePool:
+		if proj != null and is_instance_valid(proj):
+			proj.deactivate()
+
 	for layer in [mapLayer, barricadeLayer, fortressLayer, unitLayer, enemyLayer, projectileLayer]:
 		clearNodeChildren(layer)
 
@@ -572,9 +576,11 @@ func spawnVfxRing(pos: Vector2, radius: float, color: Color, duration: float = 0
 func tickEnemyProjectiles(dt: float) -> void:
 	var activeShots: Array[Dictionary] = []
 	for shot in enemyProjectiles:
-		var targetNode: Node2D = shot.get("target", null)
+		# Validate Variant references before typing so freed troops/enemies never crash mid-flight.
+		var rawTarget: Variant = shot.get("target", null)
+		var targetNode: Node2D = rawTarget as Node2D if (rawTarget != null and is_instance_valid(rawTarget) and rawTarget is Node2D) else null
 		var targetPos: Vector2 = shot["targetPos"]
-		if targetNode != null and is_instance_valid(targetNode) and targetingComponent.isCandidateAlive(targetNode):
+		if targetNode != null and targetingComponent.isCandidateAlive(targetNode):
 			targetPos = targetingComponent.getCandidatePosition(targetNode)
 			shot["targetPos"] = targetPos
 
@@ -584,7 +590,9 @@ func tickEnemyProjectiles(dt: float) -> void:
 		var step: float = float(shot["speed"]) * dt
 
 		if dist <= step or dist <= 8.0:
-			applyEnemyProjectileHit(targetNode, str(shot["targetKind"]), float(shot["damage"]), shot.get("attacker", null))
+			var rawAttacker: Variant = shot.get("attacker", null)
+			var attackerNode: Node2D = rawAttacker as Node2D if (rawAttacker != null and is_instance_valid(rawAttacker) and rawAttacker is Node2D) else null
+			applyEnemyProjectileHit(targetNode, str(shot["targetKind"]), float(shot["damage"]), attackerNode)
 		else:
 			shot["pos"] = curPos + offset.normalized() * step
 			activeShots.append(shot)

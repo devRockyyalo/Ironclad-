@@ -343,11 +343,10 @@ func tickCombatBehavior(delta: float, moveSpeed: float, enemies: Array, mods: Di
 		and template.knockbackForce <= 0.0
 	)
 	if canDelegateProjectile:
-		var projCfg: Dictionary = buildProjectileConfig(target, dmgMult, shatterActive, "", 0.0, 0.0)
-		if template.statusOnHit == "armorBreak":
-			projCfg["statusOnHit"] = "armorBreak"
-			projCfg["statusPower"] = drakeArmorBreakAmount
-			projCfg["statusDuration"] = drakeArmorBreakDuration
+		var statusId: String = "armorBreak" if template.statusOnHit == "armorBreak" else ""
+		var statusPwr: float = drakeArmorBreakAmount if statusId == "armorBreak" else 0.0
+		var statusDur: float = drakeArmorBreakDuration if statusId == "armorBreak" else 0.0
+		var projCfg: Dictionary = buildProjectileConfig(target, dmgMult, shatterActive, statusId, statusPwr, statusDur)
 		battleRef.spawnProjectile(projCfg)
 		result["hits"] = [{"target": target, "spawned": true}]
 		return result
@@ -381,7 +380,7 @@ func getDamageMultiplier(mods: Dictionary) -> float:
 	return maxf(0.0, baseMult * (1.0 + buffBonus))
 
 func getAttackRateMult() -> float:
-	return maxf(0.1, 1.0 + statusEffects.getBuffBonus("attackSpeed"))
+	return maxf(0.1, 1.0 + statusEffects.getBuffBonus("attackSpeed") + statusEffects.getBuffBonus("allySpeed"))
 
 func executeMageShot(elem: String, target: Node2D, enemies: Array, dmgMult: float, shatterActive: bool, battleRef: Object) -> Array:
 	var hits: Array = []
@@ -411,11 +410,18 @@ func executeMageShot(elem: String, target: Node2D, enemies: Array, dmgMult: floa
 	return hits
 
 func buildProjectileConfig(target: Node2D, dmgMult: float, shatterActive: bool, statusId: String, power: float, duration: float) -> Dictionary:
+	var visualId: String = "archerTower"
+	if statusId == "slow":
+		visualId = "frostSpire"
+	elif statusId == "burn":
+		visualId = "flameBrazier"
+	elif statusId == "armorBreak":
+		visualId = "acidSpit"
 	return {
 		"startPos": global_position + Vector2(0.0, -8.0),
 		"targetPos": targetingComponent.getCandidatePosition(target),
 		"target": target,
-		"turretId": "frostSpire" if statusId == "slow" else ("flameBrazier" if statusId == "burn" else "archerTower"),
+		"turretId": visualId,
 		"damage": template.attackDamage,
 		"damageMult": dmgMult,
 		"speed": defaultProjectileSpeed,
@@ -464,10 +470,15 @@ func applyStatusOnEnemy(target: Node2D, statusId: String, power: float, duration
 			targetStatus.applyArmorBreak(power, duration)
 
 func applyKnockback(target: Node2D, forcePx: float) -> void:
+	if target == null or not is_instance_valid(target) or not targetingComponent.isCandidateAlive(target):
+		return
 	var targetPos: Vector2 = targetingComponent.getCandidatePosition(target)
 	var offset: Vector2 = targetPos - global_position
 	var pushDir: Vector2 = offset.normalized() if offset.length_squared() > 0.001 else facingDir
-	target.global_position = targetPos + pushDir * forcePx
+	var nextPos: Vector2 = targetPos + pushDir * forcePx
+	nextPos.x = clampf(nextPos.x, 16.0, 1584.0)
+	nextPos.y = clampf(nextPos.y, 16.0, 884.0)
+	target.global_position = nextPos
 
 func applyHealToAlly(ally: Node2D, amount: float) -> float:
 	if ally == null or not is_instance_valid(ally) or amount <= 0.0:

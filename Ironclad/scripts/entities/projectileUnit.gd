@@ -39,7 +39,8 @@ func activate(cfg: Dictionary) -> void:
 
 	startPos = cfg.get("startPos", Vector2.ZERO)
 	targetPos = cfg.get("targetPos", startPos + Vector2.RIGHT)
-	targetNode = cfg.get("target", null)
+	var rawTarget: Variant = cfg.get("target", null)
+	targetNode = rawTarget as Node2D if (rawTarget != null and is_instance_valid(rawTarget) and rawTarget is Node2D) else null
 	global_position = startPos
 
 	var deltaVec: Vector2 = targetPos - startPos
@@ -77,6 +78,8 @@ func mapTurretStyle(turretId: String) -> String:
 			return "ballista"
 		"mortarTower":
 			return "mortar"
+		"acidSpit":
+			return "acid"
 		_:
 			return "arrow"
 
@@ -138,7 +141,10 @@ func tickPiercingFlight(delta: float, enemies: Array, mods: Dictionary, pierceCo
 	for entry in candidates:
 		if hitTargets.size() >= pierceCount:
 			break
-		var hitNode: Node2D = entry["node"]
+		var rawHit: Variant = entry.get("node", null)
+		if rawHit == null or not is_instance_valid(rawHit) or not (rawHit is Node2D):
+			continue
+		var hitNode: Node2D = rawHit as Node2D
 		hitTargets.append(hitNode)
 		var hitInfo: Dictionary = applyHitToTarget(projectileConfig, hitNode, mods)
 		lastHits.append(hitInfo)
@@ -167,7 +173,8 @@ func tickHomingFlight(delta: float, enemies: Array, mods: Dictionary, splashRadi
 		elif targetNode != null and is_instance_valid(targetNode) and targetingComponent.isCandidateAlive(targetNode):
 			lastHits.append(applyHitToTarget(projectileConfig, targetNode, mods))
 		else:
-			lastHits = resolveImpactAt(projectileConfig, targetPos, enemies, mods, battleRef)
+			# Single-target homing shot whose target already died/freed mid-flight finishes cleanly.
+			lastHits = []
 		deactivate()
 		return true
 
@@ -217,10 +224,13 @@ static func resolveImpactAt(cfg: Dictionary, impactPos: Vector2, enemies: Array,
 			hits.append(applyHitToTarget(cfg, rayHits[i]["node"], mods))
 		return hits
 
-	var singleTarget: Node2D = cfg.get("target", null)
-	if singleTarget != null and is_instance_valid(singleTarget) and targetingComponent.isCandidateAlive(singleTarget):
-		if canHitFlying or not targetingComponent.isCandidateFlying(singleTarget):
-			hits.append(applyHitToTarget(cfg, singleTarget, mods))
+	# Validate Variant before assigning to Node2D to avoid GDScript 4 freed-instance errors.
+	var rawSingleTarget: Variant = cfg.get("target", null)
+	if rawSingleTarget != null and is_instance_valid(rawSingleTarget) and rawSingleTarget is Node2D:
+		var singleTarget: Node2D = rawSingleTarget as Node2D
+		if targetingComponent.isCandidateAlive(singleTarget):
+			if canHitFlying or not targetingComponent.isCandidateFlying(singleTarget):
+				hits.append(applyHitToTarget(cfg, singleTarget, mods))
 	return hits
 
 # Applies damage (including Shatter Focus, Blazing Volleys once, and boss mult) then on-hit status effects.
@@ -274,9 +284,11 @@ static func applyHitToTarget(cfg: Dictionary, target: Node2D, mods: Dictionary =
 			targetStatus.applyBurn(blazingVolleyBurnDps, blazingVolleyBurnDuration)
 
 	var killed: bool = not targetingComponent.isCandidateAlive(target)
-	var ownerHero: Object = cfg.get("ownerHero", null)
-	if (dealt > 0.0 or killed) and ownerHero != null and is_instance_valid(ownerHero) and ownerHero.has_method("onProjectileHit"):
-		ownerHero.onProjectileHit(dealt, killed, float(cfg.get("ultChargeMult", 1.0)), float(cfg.get("lifestealPercent", 0.0)))
+	var rawOwnerHero: Variant = cfg.get("ownerHero", null)
+	if (dealt > 0.0 or killed) and rawOwnerHero != null and is_instance_valid(rawOwnerHero) and rawOwnerHero is Object:
+		var ownerHero: Object = rawOwnerHero
+		if ownerHero.has_method("onProjectileHit"):
+			ownerHero.onProjectileHit(dealt, killed, float(cfg.get("ultChargeMult", 1.0)), float(cfg.get("lifestealPercent", 0.0)))
 	var onKillCallback: Variant = cfg.get("onKillCallback", null)
 	if killed and onKillCallback is Callable and (onKillCallback as Callable).is_valid():
 		(onKillCallback as Callable).call(target)
@@ -313,6 +325,9 @@ func _draw() -> void:
 		"flame":
 			draw_rect(Rect2(drawPos.x - 4.0, drawPos.y - 4.0, 8.0, 8.0), Color(0.98, 0.36, 0.08, 1.0))
 			draw_rect(Rect2(drawPos.x - 2.0, drawPos.y - 2.0, 4.0, 4.0), Color(1.0, 0.85, 0.30, 1.0))
+		"acid":
+			draw_rect(Rect2(drawPos.x - 4.0, drawPos.y - 4.0, 8.0, 8.0), Color(0.28, 0.82, 0.24, 1.0))
+			draw_rect(Rect2(drawPos.x - 2.0, drawPos.y - 2.0, 4.0, 4.0), Color(0.76, 1.0, 0.42, 1.0))
 		"ballista":
 			var endBolt: Vector2 = drawPos + moveDir * 11.0
 			var tailBolt: Vector2 = drawPos - moveDir * 9.0

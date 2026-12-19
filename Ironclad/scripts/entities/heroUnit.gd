@@ -45,6 +45,7 @@ var skillCooldownRemaining: float = 0.0
 var ultimateCharge: float = 0.0
 var ultimateActiveTimer: float = 0.0
 var respawnTimer: float = 0.0
+var cachedRespawnMult: float = 1.0
 var isRespawning: bool = false
 var activeMinions: Array[troopUnit] = []
 var activeGolem: troopUnit = null
@@ -107,6 +108,7 @@ func setup(heroData: heroTemplate, startPos: Vector2) -> void:
 	ultimateCharge = 0.0
 	ultimateActiveTimer = 0.0
 	respawnTimer = 0.0
+	cachedRespawnMult = 1.0
 	isRespawning = false
 	activeMinions.clear()
 	activeGolem = null
@@ -227,7 +229,7 @@ func applyIncomingDamage(rawDamage: float, armorPierce: float = 0.0, mods: Dicti
 func startRespawn(mods: Dictionary = {}) -> void:
 	isRespawning = true
 	var baseRespawn: float = template.respawnTime if template != null else 12.0
-	var respawnMult: float = maxf(0.1, float(mods.get("heroRespawnMult", 1.0)))
+	var respawnMult: float = maxf(0.1, float(mods.get("heroRespawnMult", cachedRespawnMult)))
 	respawnTimer = maxf(0.5, baseRespawn * respawnMult)
 	visible = false
 
@@ -244,6 +246,8 @@ func tickHero(
 	arenaRect: Rect2 = Rect2(40.0, 90.0, 1520.0, 680.0)
 ) -> Dictionary:
 	ensureComponents()
+	if mods.has("heroRespawnMult"):
+		cachedRespawnMult = maxf(0.1, float(mods.get("heroRespawnMult", 1.0)))
 	var result: Dictionary = {"attacked": false, "target": null, "killed": false}
 
 	# Handle downed respawn timer and revive south of fortress keep at full HP.
@@ -289,7 +293,8 @@ func tickHero(
 		return result
 
 	var speedBonus: float = statusEffects.getBuffBonus("aegisSpeed") + statusEffects.getBuffBonus("allySpeed") + statusEffects.getBuffBonus("moveSpeed")
-	var effectiveSpeed: float = template.moveSpeed * (1.0 + speedBonus) * statusEffects.getSpeedMultiplier()
+	var heroSpeedMult: float = maxf(0.1, float(mods.get("heroSpeedMult", 1.0)))
+	var effectiveSpeed: float = template.moveSpeed * heroSpeedMult * (1.0 + speedBonus) * statusEffects.getSpeedMultiplier()
 
 	# Dual Control: Manual moves directly & updates rallyPoint; Tactical intercepts within 150px of rallyPoint.
 	if manualMode:
@@ -342,7 +347,8 @@ func performAutoAttack(target: Node2D, enemies: Array, mods: Dictionary, battleR
 	updateFacing(targetPos)
 
 	var isFlurry: bool = (template.ultimateId == "arrowFlurry" and ultimateActiveTimer > 0.0)
-	var rateMult: float = (arrowFlurrySpeedMult if isFlurry else 1.0) * (1.0 + statusEffects.getBuffBonus("attackSpeed"))
+	var atkSpeedBonus: float = statusEffects.getBuffBonus("attackSpeed") + statusEffects.getBuffBonus("aegisSpeed") + statusEffects.getBuffBonus("allySpeed")
+	var rateMult: float = (arrowFlurrySpeedMult if isFlurry else 1.0) * (1.0 + atkSpeedBonus)
 	attackCooldown = combatComponent.computeAttackInterval(template.attackRate, rateMult)
 	attackAnimTimer = attackAnimDuration
 

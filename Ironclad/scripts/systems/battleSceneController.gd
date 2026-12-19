@@ -112,6 +112,7 @@ func startCurrentLevel(levelId: String, saveRef: Object = null) -> void:
 
 	if hud != null:
 		hud.hideAllModals()
+		hud.clearFloatingTexts()
 		if hud.joystick != null:
 			hud.joystick.resetJoystick()
 	if dragCtrl != null:
@@ -359,12 +360,18 @@ func onReturnToFortressRequested() -> void:
 		get_tree().change_scene_to_file(bootFallbackScenePath)
 
 func onHeroSkillPressed() -> void:
-	if battle != null:
-		battle.triggerHeroBasicSkill()
+	if battle != null and battle.triggerHeroBasicSkill():
+		var audio: Node = getAudioManager()
+		if audio != null and audio.has_method("playSpell"):
+			audio.playSpell()
+		if hud != null and hud.tutorialUi != null:
+			hud.tutorialUi.notifyAction("commandOrToggleHero")
 
 func onHeroUltPressed() -> void:
-	if battle != null:
-		battle.triggerHeroUltimate()
+	if battle != null and battle.triggerHeroUltimate():
+		var audio: Node = getAudioManager()
+		if audio != null and audio.has_method("playLevelUp"):
+			audio.playLevelUp()
 
 func onUpgradeCardChosen(card: upgradeCardTemplate) -> void:
 	if hud != null:

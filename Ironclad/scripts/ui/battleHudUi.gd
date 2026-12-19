@@ -79,6 +79,10 @@ var floatingTextLayer: Control = null
 var floatingItems: Array[Dictionary] = []
 var cachedLoadoutKey: String = ""
 var lastFortressArmorPct: int = 0
+var ultReadyStyle: StyleBoxFlat = null
+var ultChargingStyle: StyleBoxFlat = null
+var lastUltReadyState: int = -1
+var levelUpChoiceLocked: bool = false
 
 # --- Lifecycle ---
 
@@ -284,6 +288,10 @@ func buildBottomBar() -> void:
 	ultWrap.add_theme_constant_override("separation", 2)
 	heroBtnRow.add_child(ultWrap)
 
+	ultReadyStyle = makeCircleStyle(Color(0.42, 0.28, 0.08, 0.98), Color(1.0, 0.94, 0.45, 1.0), 40.0)
+	ultChargingStyle = makeCircleStyle(Color(0.24, 0.20, 0.16, 0.94), Color(0.55, 0.48, 0.30, 0.85), 40.0)
+	lastUltReadyState = -1
+
 	ultButton = makeCircleButton("ULT", 80.0, Color(0.36, 0.24, 0.12, 0.96), colGold, 13)
 	ultButton.pressed.connect(func(): heroUltPressed.emit())
 	ultWrap.add_child(ultButton)
@@ -403,9 +411,10 @@ func addHotbarCard(kind: String, itemId: String, tagText: String, badgeText: Str
 
 func getHotbarCardAtScreenPos(screenPos: Vector2) -> Dictionary:
 	for card in hotbarCards:
-		var panel: Control = card["root"]
-		if panel != null and is_instance_valid(panel) and panel.visible:
-			if panel.get_global_rect().has_point(screenPos):
+		var rawPanel: Variant = card.get("root", null)
+		if rawPanel != null and is_instance_valid(rawPanel) and rawPanel is Control:
+			var panel: Control = rawPanel as Control
+			if panel.visible and panel.get_global_rect().has_point(screenPos):
 				return card
 	return {}
 
@@ -437,6 +446,7 @@ func buildLevelUpModal() -> void:
 	vBox.add_child(upgradeCardsRow)
 
 func showLevelUpModal(choices: Array) -> void:
+	levelUpChoiceLocked = false
 	for child in upgradeCardsRow.get_children():
 		upgradeCardsRow.remove_child(child)
 		child.queue_free()
@@ -454,7 +464,12 @@ func showLevelUpModal(choices: Array) -> void:
 		btn.add_theme_stylebox_override("normal", makePanelStyle(bgCol, borderCol, 3, 6))
 		btn.add_theme_stylebox_override("hover", makePanelStyle(bgCol.lightened(0.10), borderCol.lightened(0.15), 3, 6))
 		btn.add_theme_stylebox_override("pressed", makePanelStyle(bgCol.darkened(0.08), borderCol, 3, 6))
-		btn.pressed.connect(func(): upgradeCardChosen.emit(card))
+		btn.pressed.connect(func():
+			if levelUpChoiceLocked:
+				return
+			levelUpChoiceLocked = true
+			upgradeCardChosen.emit(card)
+		)
 		upgradeCardsRow.add_child(btn)
 
 		var inner: VBoxContainer = VBoxContainer.new()
@@ -660,6 +675,9 @@ func updateCardStates(snap: Dictionary, curEnergy: float, aliveTroops: int, maxT
 	var heroRespawn: float = float(snap.get("heroRespawnTimer", 0.0))
 
 	for card in hotbarCards:
+		var rawRoot: Variant = card.get("root", null)
+		if rawRoot == null or not is_instance_valid(rawRoot):
+			continue
 		var kind: String = str(card["kind"])
 		var itemId: String = str(card["itemId"])
 		var badgeLbl: Label = card["badgeLabel"]
@@ -703,19 +721,30 @@ func updateHeroActionButtons(snap: Dictionary) -> void:
 
 	ultButton.disabled = not heroAlive or not ultReady
 	ultSubLabel.text = "READY!" if ultReady else ("%d%%" % int(floor(ultRatio * 100.0)))
-	var ultBorder: Color = Color(1.0, 0.94, 0.45, 1.0) if ultReady else Color(0.55, 0.48, 0.30, 0.85)
-	ultButton.add_theme_stylebox_override("normal", makeCircleStyle(Color(0.42, 0.28, 0.08, 0.98) if ultReady else Color(0.24, 0.20, 0.16, 0.94), ultBorder, 40.0))
+	var nextReadyState: int = 1 if ultReady else 0
+	if nextReadyState != lastUltReadyState:
+		lastUltReadyState = nextReadyState
+		var targetStyle: StyleBoxFlat = ultReadyStyle if ultReady else ultChargingStyle
+		if targetStyle != null:
+			ultButton.add_theme_stylebox_override("normal", targetStyle)
 
 # --- Floating Combat / Gold Labels ---
+
+func clearFloatingTexts() -> void:
+	for item in floatingItems:
+		var rawLbl: Variant = item.get("label", null)
+		if rawLbl != null and is_instance_valid(rawLbl) and rawLbl is Label:
+			(rawLbl as Label).queue_free()
+	floatingItems.clear()
 
 func spawnFloatingText(screenPos: Vector2, text: String, color: Color) -> void:
 	if floatingTextLayer == null:
 		return
 	if floatingItems.size() >= maxFloatingLabels:
 		var oldest: Dictionary = floatingItems.pop_front()
-		var oldLbl: Label = oldest["label"]
-		if oldLbl != null and is_instance_valid(oldLbl):
-			oldLbl.queue_free()
+		var rawOld: Variant = oldest.get("label", null)
+		if rawOld != null and is_instance_valid(rawOld) and rawOld is Label:
+			(rawOld as Label).queue_free()
 
 	var lbl: Label = makeLabel(text, 12, color)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -726,9 +755,10 @@ func spawnFloatingText(screenPos: Vector2, text: String, color: Color) -> void:
 func tickFloatingTexts(delta: float) -> void:
 	var surviving: Array[Dictionary] = []
 	for item in floatingItems:
-		var lbl: Label = item["label"]
-		if lbl == null or not is_instance_valid(lbl):
+		var rawLbl: Variant = item.get("label", null)
+		if rawLbl == null or not is_instance_valid(rawLbl) or not (rawLbl is Label):
 			continue
+		var lbl: Label = rawLbl as Label
 		var age: float = float(item["age"]) + delta
 		var dur: float = float(item["duration"])
 		if age >= dur:
