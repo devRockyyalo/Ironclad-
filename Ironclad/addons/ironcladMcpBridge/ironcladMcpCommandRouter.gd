@@ -111,9 +111,15 @@ func handleSetNodeProperty(params: Dictionary) -> Dictionary:
 	if target == null:
 		return errResult("Node not found: " + nodePathStr)
 
+	var declaredType: int = findPropertyType(target, propName)
+	if declaredType < 0:
+		return errResult("Property not found on " + target.get_class() + ": " + propName)
+
 	var currentVal: Variant = target.get(propName)
-	var coercedVal: Variant = coerceValue(params.get("value"), typeof(currentVal))
+	var targetType: int = declaredType if declaredType != TYPE_NIL else typeof(currentVal)
+	var coercedVal: Variant = coerceValue(params.get("value"), targetType)
 	target.set(propName, coercedVal)
+	EditorInterface.mark_scene_as_unsaved()
 	return okResult({
 		"updated": true,
 		"nodePath": str(rootNode.get_path_to(target)),
@@ -196,6 +202,13 @@ func serializeNode(node: Node, depth: int, maxDepth: int) -> Dictionary:
 	else:
 		entry["childCount"] = node.get_child_count()
 	return entry
+
+# Returns the declared Variant type for propName on target, or -1 if no such property exists.
+func findPropertyType(target: Node, propName: String) -> int:
+	for propInfo in target.get_property_list():
+		if str(propInfo.get("name", "")) == propName:
+			return int(propInfo.get("type", TYPE_NIL))
+	return -1
 
 func coerceValue(rawVal: Variant, targetType: int) -> Variant:
 	match targetType:

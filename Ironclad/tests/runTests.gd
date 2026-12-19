@@ -46,6 +46,8 @@ func assertApprox(actual: float, expected: float, epsilon: float, label: String)
 func runAllTests() -> void:
 	print("=== Ironclad Headless Test Runner ===")
 	runTestCase("testProjectSettings", Callable(self, "testProjectSettings"))
+	runTestCase("testExportPresetOrientation", Callable(self, "testExportPresetOrientation"))
+	runTestCase("testRuntimeBridgeRunsWhenPaused", Callable(self, "testRuntimeBridgeRunsWhenPaused"))
 
 	# Tasks 2-10 register additional test suites below using runTestCase or helper scripts.
 
@@ -86,3 +88,16 @@ func testProjectSettings() -> void:
 	assertEq(texFilter, 0, "default_texture_filter must be 0 (Nearest)")
 	assertEq(int(orientationRaw), int(DisplayServer.SCREEN_SENSOR_LANDSCAPE), "handheld orientation must be sensor_landscape")
 	assertTrue(emulateMouse, "emulate_mouse_from_touch must be true")
+
+func testExportPresetOrientation() -> void:
+	var presetCfg: ConfigFile = ConfigFile.new()
+	var errCode: Error = presetCfg.load("res://export_presets.cfg")
+	assertEq(errCode, OK, "export_presets.cfg must load cleanly")
+	var androidOrientation: int = int(presetCfg.get_value("preset.0.options", "screen/orientation", -1))
+	assertEq(androidOrientation, int(DisplayServer.SCREEN_SENSOR_LANDSCAPE), "Android export orientation must be sensor_landscape (4)")
+
+func testRuntimeBridgeRunsWhenPaused() -> void:
+	var bridge: Node = root.get_node_or_null("ironcladRuntimeBridge")
+	assertTrue(bridge != null, "ironcladRuntimeBridge autoload must be present")
+	if bridge != null:
+		assertEq(bridge.process_mode, Node.PROCESS_MODE_ALWAYS, "ironcladRuntimeBridge must run while SceneTree is paused")

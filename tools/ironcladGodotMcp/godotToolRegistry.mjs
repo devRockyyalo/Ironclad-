@@ -224,7 +224,8 @@ export class godotToolRegistry {
     const extension = typeof args.extension === "string" ? args.extension.toLowerCase() : "";
     const rootResolved = path.resolve(this.projectDir);
     const startDir = path.resolve(this.projectDir, subdir);
-    if (!startDir.startsWith(rootResolved)) {
+    const relToRoot = path.relative(rootResolved, startDir);
+    if (relToRoot === ".." || relToRoot.startsWith("../") || relToRoot.startsWith("..\\") || path.isAbsolute(relToRoot)) {
       throw new Error("subdir must stay inside the Ironclad project directory.");
     }
     if (!fs.existsSync(startDir)) {

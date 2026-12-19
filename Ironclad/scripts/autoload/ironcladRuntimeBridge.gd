@@ -14,6 +14,8 @@ var peerBuffers: Dictionary = {}
 # --- Node Lifecycle ---
 
 func _ready() -> void:
+	# Keep processing network requests while SceneTree is paused (pause menu, victory/defeat overlays).
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not OS.is_debug_build():
 		set_process(false)
 		return

@@ -161,11 +161,15 @@ async function runSuite() {
     assert.equal(statusData.runtimeBridge.connected, true);
     recordPass("mcp_statusResolvesProjectBinariesAndBridges");
 
-    // 4. Project file listing
+    // 4. Project file listing & path traversal guard
     const filesResp = await rpc("tools/call", { name: "godot_list_project_files", arguments: { subdir: "scenes", extension: ".tscn" } });
     const filesData = JSON.parse(filesResp.result.content[0].text);
     assert.ok(filesData.files.includes("res://scenes/bootCheck.tscn"));
-    recordPass("mcp_listProjectFilesFindsBootCheckScene");
+
+    const traversalResp = await rpc("tools/call", { name: "godot_list_project_files", arguments: { subdir: "../IroncladOther" } });
+    assert.equal(traversalResp.result.isError, true, "Expected sibling prefix traversal to be rejected");
+    assert.match(traversalResp.result.content[0].text, /inside the Ironclad project directory/i);
+    recordPass("mcp_listProjectFilesFindsBootCheckSceneAndBlocksTraversal");
 
     // 5. Editor Scene Tree round-trip
     const treeResp = await rpc("tools/call", { name: "godot_get_editor_scene_tree", arguments: { maxDepth: 4 } });
