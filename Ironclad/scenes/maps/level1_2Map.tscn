@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/arenaMapBase.gd" id="1_map"]
+
+[node name="level1_2Map" type="Node2D"]
+script = ExtResource("1_map")
+mapId = "level1_2Map"
+fortressSpawnPos = Vector2(800, 395)
+arenaRect = Rect2(0, 0, 1600, 900)
+obstacleRects = Array[Rect2]([Rect2(440, 100, 720, 120), Rect2(440, 570, 720, 120), Rect2(120, 130, 220, 130), Rect2(1260, 130, 220, 130), Rect2(120, 530, 220, 130), Rect2(1260, 530, 220, 130)])
+obstacleKinds = Array[String](["rock", "rock", "tree", "tree", "tree", "tree"])
+barricadePositions = Array[Vector2]([Vector2(800, 255), Vector2(800, 535), Vector2(540, 395), Vector2(1060, 395)])
+roadRects = Array[Rect2]([Rect2(-320, 355, 2240, 80), Rect2(760, 220, 80, 350)])
+
+[node name="navRegion" type="NavigationRegion2D" parent="."]

@@ -65,6 +65,9 @@ func runAllTests() -> void:
 	var heroesTroopsSuite: RefCounted = load("res://tests/testHeroesAndTroops.gd").new()
 	heroesTroopsSuite.runSuite(self)
 
+	var enemiesWavesSuite: RefCounted = load("res://tests/testEnemiesAndWaves.gd").new()
+	enemiesWavesSuite.runSuite(self)
+
 	print("-------------------------------------")
 	print("Summary: %d passed, %d failed" % [passedCount, failedCount])
 	if failedCount > 0:

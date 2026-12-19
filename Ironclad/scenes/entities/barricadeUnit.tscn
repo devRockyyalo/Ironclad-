@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/barricadeUnit.gd" id="1_barricade"]
+[ext_resource type="Script" path="res://scripts/components/healthComponent.gd" id="2_hp"]
+
+[node name="barricadeUnit" type="Node2D"]
+script = ExtResource("1_barricade")
+
+[node name="health" type="Node" parent="."]
+script = ExtResource("2_hp")
+
+[node name="sprite" type="Sprite2D" parent="."]
+position = Vector2(0, -4)
