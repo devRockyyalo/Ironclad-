@@ -95,7 +95,7 @@ func tickProjectile(delta: float, enemies: Array, mods: Dictionary = {}, battleR
 
 	if isLobbed:
 		return tickLobbedFlight(delta, enemies, mods, battleRef)
-	if pierceCount > 1:
+	if pierceCount > 1 or bool(projectileConfig.get("useLineHit", false)):
 		return tickPiercingFlight(delta, enemies, mods, pierceCount)
 	return tickHomingFlight(delta, enemies, mods, splashRadius, battleRef)
 
@@ -191,7 +191,7 @@ static func resolveImpactAt(cfg: Dictionary, impactPos: Vector2, enemies: Array,
 			hits.append(applyHitToTarget(cfg, target, mods))
 		return hits
 
-	if pierceCount > 1:
+	if pierceCount > 1 or bool(cfg.get("useLineHit", false)):
 		var rayStart: Vector2 = cfg.get("startPos", Vector2.ZERO)
 		var rawDir: Vector2 = impactPos - rayStart
 		var rayDir: Vector2 = rawDir.normalized() if rawDir.length_squared() > 0.001 else Vector2.RIGHT
@@ -273,12 +273,21 @@ static func applyHitToTarget(cfg: Dictionary, target: Node2D, mods: Dictionary =
 		if blazing:
 			targetStatus.applyBurn(blazingVolleyBurnDps, blazingVolleyBurnDuration)
 
+	var killed: bool = not targetingComponent.isCandidateAlive(target)
+	var ownerHero: Object = cfg.get("ownerHero", null)
+	if (dealt > 0.0 or killed) and ownerHero != null and is_instance_valid(ownerHero) and ownerHero.has_method("onProjectileHit"):
+		ownerHero.onProjectileHit(dealt, killed, float(cfg.get("ultChargeMult", 1.0)), float(cfg.get("lifestealPercent", 0.0)))
+	var onKillCallback: Variant = cfg.get("onKillCallback", null)
+	if killed and onKillCallback is Callable and (onKillCallback as Callable).is_valid():
+		(onKillCallback as Callable).call(target)
+
 	return {
 		"target": target,
 		"damage": dealt,
 		"rawDamage": finalRawDmg,
 		"isChilledCrit": isChilledCrit,
-		"blazing": blazing
+		"blazing": blazing,
+		"killed": killed
 	}
 
 # --- Pixel-Art Rendering ---

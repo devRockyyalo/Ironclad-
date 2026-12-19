@@ -346,7 +346,7 @@ func performAutoAttack(target: Node2D, enemies: Array, mods: Dictionary, battleR
 	attackCooldown = combatComponent.computeAttackInterval(template.attackRate, rateMult)
 	attackAnimTimer = attackAnimDuration
 
-	var dmgMult: float = getHeroDamageMult()
+	var dmgMult: float = getHeroDamageMult(mods)
 	var shatterActive: bool = bool(mods.get("shatterFocusActive", false))
 	var lifestealPct: float = template.lifestealPercent + statusEffects.getBuffBonus("aegisLifesteal")
 	var killedAny: bool = false
@@ -356,7 +356,7 @@ func performAutoAttack(target: Node2D, enemies: Array, mods: Dictionary, battleR
 		var rayMax: float = template.attackRange + 30.0
 		if battleRef != null and battleRef.has_method("spawnProjectile"):
 			battleRef.spawnProjectile({
-				"startPos": global_position + Vector2(0.0, -8.0),
+				"startPos": global_position,
 				"targetPos": targetPos,
 				"target": target,
 				"turretId": "archerTower",
@@ -367,7 +367,10 @@ func performAutoAttack(target: Node2D, enemies: Array, mods: Dictionary, battleR
 				"pierceCount": arrowFlurryPierceCount,
 				"maxRange": rayMax,
 				"canHitFlying": true,
-				"shatterFocusActive": shatterActive
+				"shatterFocusActive": shatterActive,
+				"ownerHero": self,
+				"ultChargeMult": ultChargeMult,
+				"lifestealPercent": lifestealPct
 			})
 			addUltimateCharge(ultPerAttack, ultChargeMult)
 			return {"attacked": true, "target": target, "killed": false}
@@ -402,7 +405,7 @@ func tryCastBasicSkill(enemies: Array, mods: Dictionary = {}, battleRef: Object 
 	if not isAlive() or template == null or skillCooldownRemaining > 0.0:
 		return failed
 
-	var dmgMult: float = getHeroDamageMult()
+	var dmgMult: float = getHeroDamageMult(mods)
 	var shatterActive: bool = bool(mods.get("shatterFocusActive", false))
 	var ultChargeMult: float = float(mods.get("heroUltChargeMult", 1.0))
 	var lifestealPct: float = template.lifestealPercent + statusEffects.getBuffBonus("aegisLifesteal")
@@ -444,7 +447,7 @@ func tryCastBasicSkill(enemies: Array, mods: Dictionary = {}, battleRef: Object 
 			var arrowDir: Vector2 = baseDir.rotated(deg_to_rad(angleDeg)).normalized()
 			if battleRef != null and battleRef.has_method("spawnProjectile"):
 				battleRef.spawnProjectile({
-					"startPos": global_position + Vector2(0.0, -8.0),
+					"startPos": global_position,
 					"targetPos": global_position + arrowDir * multishotRange,
 					"target": null,
 					"turretId": "archerTower",
@@ -453,9 +456,13 @@ func tryCastBasicSkill(enemies: Array, mods: Dictionary = {}, battleRef: Object 
 					"speed": heroProjectileSpeed,
 					"splashRadius": 0.0,
 					"pierceCount": 1,
+					"useLineHit": true,
 					"maxRange": multishotRange,
 					"canHitFlying": true,
-					"shatterFocusActive": shatterActive
+					"shatterFocusActive": shatterActive,
+					"ownerHero": self,
+					"ultChargeMult": ultChargeMult,
+					"lifestealPercent": lifestealPct
 				})
 			else:
 				var lineMatches: Array = findLineTargets(global_position, arrowDir, multishotRange, projectileHitHalfWidth, enemies, true)
@@ -466,8 +473,7 @@ func tryCastBasicSkill(enemies: Array, mods: Dictionary = {}, battleRef: Object 
 						addUltimateCharge(ultPerKill, ultChargeMult)
 					hits.append(strike)
 
-		if hits.size() > 0:
-			triggerHeroSkillCombo(battleRef)
+		triggerHeroSkillCombo(battleRef)
 		return {"cast": true, "skillId": skillId, "hits": hits, "spawned": null, "arrowsFired": multishotAnglesDeg.size()}
 
 	# 3. Runic Summoner: Summon Arcane Imp (strict cap 3; preserves ready CD when capped).
@@ -580,9 +586,18 @@ func buildGolemTemplate() -> troopTemplate:
 
 # --- Combat Math & Targeting Helpers ---
 
-func getHeroDamageMult() -> float:
+func getHeroDamageMult(mods: Dictionary = {}) -> float:
+	var baseMult: float = float(mods.get("heroDamageMult", 1.0))
 	var bonus: float = statusEffects.getBuffBonus("allyDamage") + statusEffects.getBuffBonus("allyEnrage") + statusEffects.getBuffBonus("aegisDamage")
-	return maxf(0.0, 1.0 + bonus)
+	return maxf(0.0, baseMult * (1.0 + bonus))
+
+# Callback invoked by pooled projectileUnit shots so Hero ranged/flurry hits grant lifesteal and kill charge.
+func onProjectileHit(dealtDmg: float, killed: bool, ultChargeMult: float = 1.0, lifestealPct: float = 0.0) -> void:
+	if not isAlive():
+		return
+	applyHeroLifesteal(dealtDmg, lifestealPct)
+	if killed:
+		addUltimateCharge(ultPerKill, ultChargeMult)
 
 func applyHeroDamage(target: Node2D, baseDmg: float, dmgMult: float, shatterActive: bool) -> Dictionary:
 	if target == null or not is_instance_valid(target) or not targetingComponent.isCandidateAlive(target):

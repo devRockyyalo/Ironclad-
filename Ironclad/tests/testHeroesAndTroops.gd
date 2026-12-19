@@ -228,6 +228,19 @@ func testAllThreeHeroSkillsAndUltimates(runner: SceneTree) -> void:
 	# Attack dmg = 28 * 1.45 = 40.6; lifesteal 25% = 10.15 HP healed.
 	runner.assertApprox(knight.health.currentHp - hpBeforeSwing, 10.15, 0.05, "Aegis lifesteal heals damaged Knight on hit")
 
+	# Verify heroDamageMult scales Hero basic attacks and skills.
+	var multTarget: mockEnemy = makeEnemy(Vector2(130.0, 100.0), 200.0)
+	toFree.append(multTarget)
+	knight.statusEffects.resetAll()
+	knight.skillCooldownRemaining = 0.0
+	knight.attackCooldown = 0.0
+	knight.tickHero(0.0, Vector2.ZERO, [multTarget], {"heroDamageMult": 1.5})
+	# Base 28 * 1.5 = 42.0 -> 200 - 42 = 158.0.
+	runner.assertApprox(multTarget.health.currentHp, 158.0, 0.01, "heroDamageMult scales Hero basic attack damage")
+	knight.tryCastBasicSkill([multTarget], {"heroDamageMult": 1.5}, null)
+	# Sword Wave 28 * 1.6 * 1.5 = 67.2 -> 158 - 67.2 = 90.8.
+	runner.assertApprox(multTarget.health.currentHp, 90.8, 0.01, "heroDamageMult scales Hero skill damage")
+
 	# --- 2. Archer: Multishot & Arrow Flurry ---
 	var archer: Node2D = heroScene.instantiate()
 	archer.setup(catalog.getHero("archerHero"), Vector2(100.0, 400.0))
@@ -247,11 +260,38 @@ func testAllThreeHeroSkillsAndUltimates(runner: SceneTree) -> void:
 	runner.assertEq(int(msRes.get("arrowsFired", 0)), 5, "Multishot fires 5 arrows")
 	runner.assertEq(msRes.get("hits", []).size(), 5, "Multishot hits all 5 spread ground and flying targets")
 
-	# Also verify pooled projectile path spawns 5 projectiles when battleRef supports it.
+	# Also verify pooled projectile path spawns 5 live line-hit arrows, triggers combo hook, deals damage, and grants kill/lifesteal credit.
+	var projScene: PackedScene = loadRequiredScene(runner, "res://scenes/entities/projectileUnit.tscn")
 	archer.skillCooldownRemaining = 0.0
+	archer.ultimateCharge = 0.0
+	archer.health.currentHp = 100.0
+	archer.statusEffects.applyTimedBuff("aegisLifesteal", 0.25, 5.0)
+	for i in range(coneEnemies.size()):
+		coneEnemies[i].health.setup(10.0 if i == 2 else 150.0, 0.0)
 	var aBattle: mockBattle = mockBattle.new()
-	archer.tryCastBasicSkill(coneEnemies, {}, aBattle)
+	archer.tryCastBasicSkill(coneEnemies, {"heroUltChargeMult": 1.25, "heroDamageMult": 1.5}, aBattle)
 	runner.assertEq(aBattle.spawnedProjectiles.size(), 5, "Multishot spawns 5 pooled projectiles via battleRef")
+	runner.assertEq(aBattle.skillHitCount, 1, "Multishot triggers overchargedSummons combo hook in live projectile mode")
+
+	if projScene != null:
+		for i in range(aBattle.spawnedProjectiles.size()):
+			var cfg: Dictionary = aBattle.spawnedProjectiles[i]
+			runner.assertApprox(cfg["startPos"].y, archer.global_position.y, 0.001, "Multishot projectile starts on ground plane Y")
+			var closestOnRay: Vector2 = Geometry2D.get_closest_point_to_segment(coneEnemies[i].global_position, cfg["startPos"], cfg["targetPos"])
+			runner.assertApprox(closestOnRay.distance_to(coneEnemies[i].global_position), 0.0, 0.05, "Multishot ray passes directly through angled target")
+			var projNode: Node2D = projScene.instantiate()
+			toFree.append(projNode)
+			projNode.activate(cfg)
+			projNode.tickProjectile(0.6, coneEnemies, {})
+		# 22.0 * 1.5 = 33.0 dmg per arrow; target 2 had 10 HP and died.
+		runner.assertApprox(coneEnemies[0].health.currentHp, 117.0, 0.01, "Live Multishot projectile damages outer spread target")
+		runner.assertTrue(not coneEnemies[2].isAlive(), "Live Multishot projectile kills center low-HP target")
+		runner.assertApprox(coneEnemies[4].health.currentHp, 117.0, 0.01, "Live Multishot projectile damages opposite spread target")
+		# Kill awards 8.0 * 1.25 = 10.0 ult charge.
+		runner.assertApprox(archer.ultimateCharge, 10.0, 0.01, "Live Multishot kill awards +ultPerKill scaled by heroUltChargeMult")
+		# Dealt = 33 * 4 + 10 = 142; lifesteal 25% = 35.5 -> 135.5 HP.
+		runner.assertApprox(archer.health.currentHp, 135.5, 0.05, "Live Multishot hits apply lifesteal credit to Hero")
+	archer.statusEffects.resetAll()
 
 	archer.addUltimateCharge(100.0, 1.0)
 	var flurryRes: Dictionary = archer.tryCastUltimate(coneEnemies, {}, null)
@@ -272,6 +312,31 @@ func testAllThreeHeroSkillsAndUltimates(runner: SceneTree) -> void:
 	runner.assertApprox(line2.health.currentHp, 128.0, 0.01, "Arrow Flurry pierces target 2")
 	runner.assertApprox(line3.health.currentHp, 128.0, 0.01, "Arrow Flurry pierces target 3")
 	runner.assertApprox(line4.health.currentHp, 150.0, 0.01, "Arrow Flurry stops after 3 pierces")
+
+	# Verify Arrow Flurry pooled projectile aligns Y even on close targets and awards kill credit.
+	if projScene != null:
+		archer.attackCooldown = 0.0
+		archer.ultimateCharge = 0.0
+		var closeL1: mockEnemy = makeEnemy(Vector2(130.0, 400.0), 10.0)
+		var closeL2: mockEnemy = makeEnemy(Vector2(210.0, 400.0), 150.0)
+		var closeL3: mockEnemy = makeEnemy(Vector2(280.0, 400.0), 150.0)
+		var closeL4: mockEnemy = makeEnemy(Vector2(340.0, 400.0), 150.0)
+		toFree.append_array([closeL1, closeL2, closeL3, closeL4])
+		var flurryBattle: mockBattle = mockBattle.new()
+		archer.tickHero(0.0, Vector2.ZERO, [closeL1, closeL2, closeL3, closeL4], {}, flurryBattle)
+		runner.assertEq(flurryBattle.spawnedProjectiles.size(), 1, "Arrow Flurry spawns pooled piercing projectile")
+		var flurryCfg: Dictionary = flurryBattle.spawnedProjectiles[0]
+		runner.assertApprox(flurryCfg["startPos"].y, flurryCfg["targetPos"].y, 0.001, "Arrow Flurry ray keeps aligned Y on close target")
+		var flurryProj: Node2D = projScene.instantiate()
+		toFree.append(flurryProj)
+		flurryProj.activate(flurryCfg)
+		flurryProj.tickProjectile(0.6, [closeL1, closeL2, closeL3, closeL4], {})
+		runner.assertTrue(not closeL1.isAlive(), "Live Arrow Flurry projectile kills close target 1")
+		runner.assertApprox(closeL2.health.currentHp, 128.0, 0.01, "Live Arrow Flurry projectile pierces target 2")
+		runner.assertApprox(closeL3.health.currentHp, 128.0, 0.01, "Live Arrow Flurry projectile pierces target 3")
+		runner.assertApprox(closeL4.health.currentHp, 150.0, 0.01, "Live Arrow Flurry projectile stops before target 4")
+		# 4.0 attack + 8.0 kill = 12.0 ult charge.
+		runner.assertApprox(archer.ultimateCharge, 12.0, 0.01, "Live Arrow Flurry projectile grants +ultPerKill credit")
 
 	# --- 3. Summoner: Summon Minion (Cap 3) & Colossal Golem (Cap 1, 18s refresh) ---
 	var summoner: Node2D = heroScene.instantiate()
