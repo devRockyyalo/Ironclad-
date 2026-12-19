@@ -1,0 +1,41 @@
+; Engine configuration file.
+; Pure GDScript configuration for Ironclad Build 1 (Godot 4.7.2).
+
+config_version=5
+
+[application]
+
+config/name="Ironclad"
+config/description="Landscape Pixel-Art Mobile Fortress Survival Defense"
+config/version="0.1.0-build1"
+run/main_scene="res://scenes/bootCheck.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+ironcladRuntimeBridge="*res://scripts/autoload/ironcladRuntimeBridge.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/ironcladMcpBridge/plugin.cfg")
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.08, 0.09, 0.12, 1)
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true

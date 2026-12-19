@@ -1,0 +1,16 @@
+# Throwaway prototype and local agent/planning folders
+demo-prototype/
+.agents/
+.superpowers/
+
+# Godot 4 generated cache and temporary files
+Ironclad/.godot/
+*.import.tmp
+
+# Mobile build outputs
+*.apk
+*.aab
+
+# OS metadata
+.DS_Store
+Thumbs.db
