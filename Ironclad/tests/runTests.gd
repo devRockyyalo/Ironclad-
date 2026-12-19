@@ -50,6 +50,8 @@ func runAllTests() -> void:
 	runTestCase("testRuntimeBridgeRunsWhenPaused", Callable(self, "testRuntimeBridgeRunsWhenPaused"))
 
 	# Tasks 2-10 register additional test suites below using runTestCase or helper scripts.
+	var catalogSaveSuite: RefCounted = load("res://tests/testCatalogAndSave.gd").new()
+	catalogSaveSuite.runSuite(self)
 
 	print("-------------------------------------")
 	print("Summary: %d passed, %d failed" % [passedCount, failedCount])
