@@ -8,23 +8,16 @@ const mainMenuScenePath: String = "res://scenes/ui/mainMenu.tscn"
 const battleScenePath: String = "res://scenes/battle/battleScene.tscn"
 const fortressCoreScenePath: String = "res://scenes/entities/fortressCore.tscn"
 
-# --- Color Palette (Iron & Aged Gold Pixel Theme) ---
-const colBgDark: Color = Color(0.06, 0.08, 0.11, 1.0)
-const colPanelBg: Color = Color(0.09, 0.11, 0.16, 0.94)
-const colCardBg: Color = Color(0.11, 0.14, 0.20, 0.95)
-const colPanelBorder: Color = Color(0.46, 0.52, 0.62, 0.92)
-const colGold: Color = Color(0.96, 0.80, 0.30, 1.0)
-const colGoldDark: Color = Color(0.62, 0.48, 0.16, 1.0)
-const colCyan: Color = Color(0.32, 0.86, 1.0, 1.0)
-const colEmerald: Color = Color(0.28, 0.82, 0.42, 1.0)
-const colCrimson: Color = Color(0.88, 0.26, 0.26, 1.0)
-const colPurple: Color = Color(0.76, 0.42, 1.0, 1.0)
-const colMuted: Color = Color(0.70, 0.75, 0.84, 1.0)
-
 # --- Exposed State & Node References ---
 var previewFortress: fortressCore = null
 var activeTabIndex: int = 0
 var selectedTurretBrush: String = "archerTower"
+
+# --- Dirty Tracking for Scoped Tab Refreshes ---
+var fortressDirty: bool = false
+var fortressPreviewDirty: bool = false
+var armoryDirty: bool = false
+var campaignDirty: bool = false
 
 # --- Internal References ---
 var uiBuilt: bool = false
@@ -58,7 +51,7 @@ func _ready() -> void:
 	refreshAll()
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), colBgDark, true)
+	draw_rect(Rect2(Vector2.ZERO, size), pixelThemeHelper.colBgDark, true)
 	var lineColor: Color = Color(0.11, 0.14, 0.20, 0.40)
 	var step: float = 48.0
 	var xPos: float = 0.0
@@ -122,7 +115,7 @@ func ensureUiBuilt() -> void:
 func buildTopBar(parentBox: VBoxContainer) -> void:
 	var barPanel: PanelContainer = PanelContainer.new()
 	barPanel.custom_minimum_size = Vector2(0.0, 62.0)
-	barPanel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colGoldDark, 2, 10))
+	barPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colGoldDark, 2, 10))
 	parentBox.add_child(barPanel)
 
 	var hBox: HBoxContainer = HBoxContainer.new()
@@ -131,10 +124,10 @@ func buildTopBar(parentBox: VBoxContainer) -> void:
 	barPanel.add_child(hBox)
 
 	# Title cluster.
-	var titleLabel: Label = makeLabel("IRONCLAD", 24, colGold)
+	var titleLabel: Label = pixelThemeHelper.makeLabel("IRONCLAD", 24, pixelThemeHelper.colGold)
 	hBox.add_child(titleLabel)
 
-	var hubSub: Label = makeLabel("HUB", 12, colCyan)
+	var hubSub: Label = pixelThemeHelper.makeLabel("HUB", 12, pixelThemeHelper.colCyan)
 	hubSub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hBox.add_child(hubSub)
 
@@ -148,7 +141,7 @@ func buildTopBar(parentBox: VBoxContainer) -> void:
 	var tabNames: Array[String] = ["FORTRESS", "ARMORY & LOADOUT", "CAMPAIGN"]
 	tabButtons.clear()
 	for i in range(tabNames.size()):
-		var btn: Button = makeActionButton(tabNames[i], Vector2(180.0, 40.0), colCardBg, colPanelBorder, 13)
+		var btn: Button = pixelThemeHelper.makeActionButton(tabNames[i], Vector2(180.0, 40.0), pixelThemeHelper.colCardBg, pixelThemeHelper.colPanelBorder, 13, 8, 4)
 		var capturedIdx: int = i
 		btn.pressed.connect(func():
 			playClickSfx()
@@ -160,23 +153,23 @@ func buildTopBar(parentBox: VBoxContainer) -> void:
 	# Sandbox pill (shown when sandboxUnlockAll is active).
 	sandboxPill = PanelContainer.new()
 	sandboxPill.visible = false
-	sandboxPill.add_theme_stylebox_override("panel", makePanelStyle(Color(0.32, 0.16, 0.44, 0.96), colPurple, 2, 6))
-	var sbLbl: Label = makeLabel("SANDBOX", 11, colGold)
+	sandboxPill.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(Color(0.32, 0.16, 0.44, 0.96), pixelThemeHelper.colPurple, 2, 6))
+	var sbLbl: Label = pixelThemeHelper.makeLabel("SANDBOX", 11, pixelThemeHelper.colGold)
 	sandboxPill.add_child(sbLbl)
 	hBox.add_child(sandboxPill)
 
 	# Gold badge.
 	var goldPanel: PanelContainer = PanelContainer.new()
 	goldPanel.custom_minimum_size = Vector2(126.0, 38.0)
-	goldPanel.add_theme_stylebox_override("panel", makePanelStyle(Color(0.18, 0.14, 0.06, 0.96), colGold, 2, 6))
-	goldLabel = makeLabel("GOLD: 0", 13, colGold)
+	goldPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(Color(0.18, 0.14, 0.06, 0.96), pixelThemeHelper.colGold, 2, 6))
+	goldLabel = pixelThemeHelper.makeLabel("GOLD: 0", 13, pixelThemeHelper.colGold)
 	goldLabel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	goldLabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	goldPanel.add_child(goldLabel)
 	hBox.add_child(goldPanel)
 
 	# Return to Main Menu button.
-	var menuBtn: Button = makeActionButton("MAIN MENU", Vector2(118.0, 40.0), Color(0.20, 0.22, 0.28, 0.95), colPanelBorder, 12)
+	var menuBtn: Button = pixelThemeHelper.makeActionButton("MAIN MENU", Vector2(118.0, 40.0), Color(0.20, 0.22, 0.28, 0.95), pixelThemeHelper.colPanelBorder, 12, 8, 4)
 	menuBtn.pressed.connect(Callable(self, "onMainMenuPressed"))
 	hBox.add_child(menuBtn)
 
@@ -194,14 +187,14 @@ func buildFortressTab(parentContainer: MarginContainer) -> void:
 	# Left Column: Framed live 460x440 SubViewport hosting fortressCore.tscn.
 	var leftPanel: PanelContainer = PanelContainer.new()
 	leftPanel.custom_minimum_size = Vector2(490.0, 0.0)
-	leftPanel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colGoldDark, 2, 14))
+	leftPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colGoldDark, 2, 14))
 	row.add_child(leftPanel)
 
 	var leftVBox: VBoxContainer = VBoxContainer.new()
 	leftVBox.add_theme_constant_override("separation", 10)
 	leftPanel.add_child(leftVBox)
 
-	previewTitleLabel = makeLabel("TIER 1: TIMBER OUTPOST", 16, colGold)
+	previewTitleLabel = pixelThemeHelper.makeLabel("TIER 1: TIMBER OUTPOST", 16, pixelThemeHelper.colGold)
 	previewTitleLabel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	leftVBox.add_child(previewTitleLabel)
 
@@ -239,10 +232,10 @@ func buildFortressTab(parentContainer: MarginContainer) -> void:
 
 	var statsBox: PanelContainer = PanelContainer.new()
 	statsBox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	statsBox.add_theme_stylebox_override("panel", makePanelStyle(colCardBg, colPanelBorder, 1, 10))
+	statsBox.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colCardBg, pixelThemeHelper.colPanelBorder, 1, 10))
 	leftVBox.add_child(statsBox)
 
-	previewStatsLabel = makeLabel("HP: 500 | Armor: 0%", 12, Color.WHITE)
+	previewStatsLabel = pixelThemeHelper.makeLabel("HP: 500 | Armor: 0%", 12, Color.WHITE)
 	previewStatsLabel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	previewStatsLabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	statsBox.add_child(previewStatsLabel)
@@ -273,7 +266,7 @@ func buildArmoryTab(parentContainer: MarginContainer) -> void:
 
 	var stripPanel: PanelContainer = PanelContainer.new()
 	stripPanel.custom_minimum_size = Vector2(0.0, 138.0)
-	stripPanel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colGoldDark, 2, 10))
+	stripPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colGoldDark, 2, 10))
 	vBox.add_child(stripPanel)
 
 	loadoutStripRow = HBoxContainer.new()
@@ -317,34 +310,67 @@ func selectTab(tabIndex: int) -> void:
 		tabPanels[i].visible = (i == activeTabIndex)
 	for i in range(tabButtons.size()):
 		var isActive: bool = (i == activeTabIndex)
-		tabButtons[i].add_theme_stylebox_override("normal", makeButtonStyle(
-			Color(0.28, 0.24, 0.12, 0.96) if isActive else colCardBg,
-			colGold if isActive else colPanelBorder,
-			2
+		tabButtons[i].add_theme_stylebox_override("normal", pixelThemeHelper.makeButtonStyle(
+			Color(0.28, 0.24, 0.12, 0.96) if isActive else pixelThemeHelper.colCardBg,
+			pixelThemeHelper.colGold if isActive else pixelThemeHelper.colPanelBorder,
+			2, 8, 4
 		))
-		tabButtons[i].add_theme_color_override("font_color", colGold if isActive else Color.WHITE)
+		tabButtons[i].add_theme_color_override("font_color", pixelThemeHelper.colGold if isActive else Color.WHITE)
+
+	# Lazily flush any tab marked dirty by edits on another tab.
+	if activeTabIndex == 0 and fortressDirty:
+		refreshFortressTab(fortressPreviewDirty)
+	elif activeTabIndex == 1 and armoryDirty:
+		refreshArmoryTab()
+	elif activeTabIndex == 2 and campaignDirty:
+		refreshCampaignTab()
 
 func refreshAll() -> void:
 	ensureUiBuilt()
 	var saveRef: Object = getActiveSave()
 	if saveRef == null:
 		return
+	refreshTopBar(saveRef)
+	refreshFortressTab(true, saveRef)
+	refreshArmoryTab(saveRef)
+	refreshCampaignTab(saveRef)
 
-	var goldVal: int = int(saveRef.get("gold")) if ("gold" in saveRef) else 0
-	var sandboxOn: bool = bool(saveRef.get("sandboxUnlockAll")) if ("sandboxUnlockAll" in saveRef) else false
-
+func refreshTopBar(saveRef: Object = null) -> void:
+	var targetSave: Object = saveRef if saveRef != null else getActiveSave()
+	if targetSave == null:
+		return
+	var goldVal: int = int(targetSave.get("gold")) if ("gold" in targetSave) else 0
+	var sandboxOn: bool = bool(targetSave.get("sandboxUnlockAll")) if ("sandboxUnlockAll" in targetSave) else false
 	if goldLabel != null:
 		goldLabel.text = "GOLD: %d" % goldVal
 	if sandboxPill != null:
 		sandboxPill.visible = sandboxOn
-
-	if not isTurretSelectable(selectedTurretBrush, saveRef):
+	if not isTurretSelectable(selectedTurretBrush, targetSave):
 		selectedTurretBrush = "archerTower"
 
-	refreshFortressPreview(saveRef)
-	rebuildFortressRightPanel(saveRef)
-	rebuildArmoryPanel(saveRef)
-	rebuildCampaignPanel(saveRef)
+func refreshFortressTab(updatePreview: bool = true, saveRef: Object = null) -> void:
+	var targetSave: Object = saveRef if saveRef != null else getActiveSave()
+	if targetSave == null:
+		return
+	if updatePreview:
+		refreshFortressPreview(targetSave)
+		fortressPreviewDirty = false
+	rebuildFortressRightPanel(targetSave)
+	fortressDirty = false
+
+func refreshArmoryTab(saveRef: Object = null) -> void:
+	var targetSave: Object = saveRef if saveRef != null else getActiveSave()
+	if targetSave == null:
+		return
+	rebuildArmoryPanel(targetSave)
+	armoryDirty = false
+
+func refreshCampaignTab(saveRef: Object = null) -> void:
+	var targetSave: Object = saveRef if saveRef != null else getActiveSave()
+	if targetSave == null:
+		return
+	rebuildCampaignPanel(targetSave)
+	campaignDirty = false
 
 func refreshFortressPreview(saveRef: Object) -> void:
 	var tierNum: int = int(saveRef.get("fortressTier")) if ("fortressTier" in saveRef) else 1
@@ -379,7 +405,9 @@ func attemptUpgradeFortressTier() -> bool:
 	var ok: bool = bool(saveRef.upgradeFortressTier())
 	if ok:
 		playLevelUpSfx()
-		refreshAll()
+		refreshTopBar(saveRef)
+		refreshFortressTab(true, saveRef)
+		armoryDirty = true
 	return ok
 
 func attemptUpgradeWall(trackId: String) -> bool:
@@ -389,7 +417,9 @@ func attemptUpgradeWall(trackId: String) -> bool:
 	var ok: bool = bool(saveRef.upgradeWallTrack(trackId))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshTopBar(saveRef)
+		refreshFortressTab(true, saveRef)
+		armoryDirty = true
 	return ok
 
 func attemptUpgradeOrUnlockFacility(facId: String) -> bool:
@@ -399,7 +429,9 @@ func attemptUpgradeOrUnlockFacility(facId: String) -> bool:
 	var ok: bool = bool(saveRef.upgradeOrUnlockFacility(facId))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshTopBar(saveRef)
+		refreshFortressTab(false, saveRef)
+		armoryDirty = true
 	return ok
 
 func attemptSlotFacility(slotIdx: int, facId: String) -> bool:
@@ -409,7 +441,7 @@ func attemptSlotFacility(slotIdx: int, facId: String) -> bool:
 	var ok: bool = bool(saveRef.setFacilitySlot(slotIdx, facId))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshFortressTab(true, saveRef)
 	return ok
 
 func attemptAssignTurretPad(padIdx: int, turretId: String) -> bool:
@@ -419,7 +451,7 @@ func attemptAssignTurretPad(padIdx: int, turretId: String) -> bool:
 	var ok: bool = bool(saveRef.setTurretPad(padIdx, turretId))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshFortressTab(true, saveRef)
 	return ok
 
 func attemptUnlockItem(category: String, id: String) -> bool:
@@ -433,7 +465,13 @@ func attemptUnlockItem(category: String, id: String) -> bool:
 	var ok: bool = bool(saveRef.unlockItem(category, id, cost))
 	if ok:
 		playLevelUpSfx()
-		refreshAll()
+		refreshTopBar(saveRef)
+		if activeTabIndex == 1:
+			refreshArmoryTab(saveRef)
+			fortressDirty = true
+		else:
+			refreshFortressTab(false, saveRef)
+			armoryDirty = true
 	return ok
 
 func attemptEquipHero(heroId: String) -> bool:
@@ -443,7 +481,7 @@ func attemptEquipHero(heroId: String) -> bool:
 	var ok: bool = bool(saveRef.setEquippedHero(heroId))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshArmoryTab(saveRef)
 	return ok
 
 func attemptToggleEquipTroop(troopId: String) -> bool:
@@ -465,7 +503,7 @@ func attemptToggleEquipTroop(troopId: String) -> bool:
 	var ok: bool = bool(saveRef.setEquippedTroops(nextList))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshArmoryTab(saveRef)
 	return ok
 
 func attemptToggleEquipSpell(spellId: String) -> bool:
@@ -487,7 +525,7 @@ func attemptToggleEquipSpell(spellId: String) -> bool:
 	var ok: bool = bool(saveRef.setEquippedSpells(nextList))
 	if ok:
 		playClickSfx()
-		refreshAll()
+		refreshArmoryTab(saveRef)
 	return ok
 
 func launchLevel(levelId: String, shouldTransition: bool = true) -> Dictionary:
@@ -516,7 +554,7 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 	var pads: Array = saveRef.get("turretPads")
 
 	# 1. Fortress Tier Card.
-	var tierCard: PanelContainer = makeSectionCard(fortressRightVBox, "FORTRESS TIER EVOLUTION", colGold)
+	var tierCard: PanelContainer = makeSectionCard(fortressRightVBox, "FORTRESS TIER EVOLUTION", pixelThemeHelper.colGold)
 	var tierBody: VBoxContainer = tierCard.get_node("body") as VBoxContainer
 	var curTierData: fortressTierTemplate = catalog.getFortressTier(tierNum)
 	var tierRow: HBoxContainer = HBoxContainer.new()
@@ -527,28 +565,28 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 		curTierData.displayName, int(curTierData.maxHp), int(round(curTierData.baseArmor * 100.0)),
 		curTierData.turretPadCount, curTierData.facilitySlotCount
 	]
-	var tierLbl: Label = makeLabel(tierDesc, 12, Color.WHITE)
+	var tierLbl: Label = pixelThemeHelper.makeLabel(tierDesc, 12, Color.WHITE)
 	tierLbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tierLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tierRow.add_child(tierLbl)
 
 	if tierNum >= 3:
-		var maxBtn: Button = makeActionButton("MAX TIER", Vector2(210.0, 38.0), Color(0.20, 0.22, 0.28, 0.9), colPanelBorder, 12)
+		var maxBtn: Button = pixelThemeHelper.makeActionButton("MAX TIER", Vector2(210.0, 38.0), Color(0.20, 0.22, 0.28, 0.9), pixelThemeHelper.colPanelBorder, 12, 8, 4)
 		maxBtn.disabled = true
 		tierRow.add_child(maxBtn)
 	else:
 		var nextTierData: fortressTierTemplate = catalog.getFortressTier(tierNum + 1)
 		var upCost: int = nextTierData.upgradeGoldCost if nextTierData != null else 0
-		var upBtn: Button = makeActionButton(
+		var upBtn: Button = pixelThemeHelper.makeActionButton(
 			"UPGRADE TO TIER %d (%d G)" % [tierNum + 1, upCost],
-			Vector2(226.0, 38.0), Color(0.20, 0.36, 0.20, 0.96), colGold, 12
+			Vector2(226.0, 38.0), Color(0.20, 0.36, 0.20, 0.96), pixelThemeHelper.colGold, 12, 8, 4
 		)
 		upBtn.disabled = goldVal < upCost
 		upBtn.pressed.connect(Callable(self, "attemptUpgradeFortressTier"))
 		tierRow.add_child(upBtn)
 
 	# 2. Wall Upgrades Card.
-	var wallCard: PanelContainer = makeSectionCard(fortressRightVBox, "WALL UPGRADES", colCyan)
+	var wallCard: PanelContainer = makeSectionCard(fortressRightVBox, "WALL UPGRADES", pixelThemeHelper.colCyan)
 	var wallBody: VBoxContainer = wallCard.get_node("body") as VBoxContainer
 	var wallGrid: HBoxContainer = HBoxContainer.new()
 	wallGrid.add_theme_constant_override("separation", 12)
@@ -560,7 +598,7 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 	wallGrid.add_child(makeWallTrackTile("Wall Spikes", "wallSpikes", wallSpikes, spikesCost, "Reflects melee damage", goldVal))
 
 	# 3. Courtyard Facilities Card.
-	var facCard: PanelContainer = makeSectionCard(fortressRightVBox, "COURTYARD FACILITIES", colEmerald)
+	var facCard: PanelContainer = makeSectionCard(fortressRightVBox, "COURTYARD FACILITIES", pixelThemeHelper.colEmerald)
 	var facBody: VBoxContainer = facCard.get_node("body") as VBoxContainer
 
 	# Active slot dropdown selectors (slots 1..3).
@@ -574,10 +612,10 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 		slotBox.add_theme_constant_override("separation", 2)
 		slotRow.add_child(slotBox)
 		if slotIdx >= slots.size():
-			var lockLbl: Label = makeLabel("SLOT %d: LOCKED (Tier %d)" % [slotIdx + 1, slotIdx + 1], 11, colMuted)
+			var lockLbl: Label = pixelThemeHelper.makeLabel("SLOT %d: LOCKED (Tier %d)" % [slotIdx + 1, slotIdx + 1], 11, pixelThemeHelper.colMuted)
 			slotBox.add_child(lockLbl)
 			continue
-		slotBox.add_child(makeLabel("SLOT %d" % (slotIdx + 1), 11, colGold))
+		slotBox.add_child(pixelThemeHelper.makeLabel("SLOT %d" % (slotIdx + 1), 11, pixelThemeHelper.colGold))
 		var opt: OptionButton = OptionButton.new()
 		opt.custom_minimum_size = Vector2(0.0, 32.0)
 		opt.add_item("Empty", 0)
@@ -613,33 +651,33 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 		var infoCol: VBoxContainer = VBoxContainer.new()
 		infoCol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var titleText: String = "%s  (%s)" % [facTpl.displayName, ("Lv %d/%d" % [curLv, facTpl.maxLevel]) if owned else "LOCKED"]
-		infoCol.add_child(makeLabel(titleText, 12, colEmerald if owned else colMuted))
-		var descLbl: Label = makeLabel(facTpl.description, 10, colMuted)
+		infoCol.add_child(pixelThemeHelper.makeLabel(titleText, 12, pixelThemeHelper.colEmerald if owned else pixelThemeHelper.colMuted))
+		var descLbl: Label = pixelThemeHelper.makeLabel(facTpl.description, 10, pixelThemeHelper.colMuted)
 		descLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		infoCol.add_child(descLbl)
 		facRow.add_child(infoCol)
 
 		var capturedFacId: String = facTpl.id
 		if not owned:
-			var uBtn: Button = makeActionButton("UNLOCK (%d G)" % facTpl.unlockCostGold, Vector2(138.0, 34.0), Color(0.24, 0.20, 0.10, 0.95), colGold, 11)
+			var uBtn: Button = pixelThemeHelper.makeActionButton("UNLOCK (%d G)" % facTpl.unlockCostGold, Vector2(138.0, 34.0), Color(0.24, 0.20, 0.10, 0.95), pixelThemeHelper.colGold, 11, 8, 4)
 			uBtn.disabled = goldVal < facTpl.unlockCostGold
 			uBtn.pressed.connect(func(): attemptUpgradeOrUnlockFacility(capturedFacId))
 			facRow.add_child(uBtn)
 		elif curLv >= facTpl.maxLevel:
-			var mBtn: Button = makeActionButton("MAX", Vector2(138.0, 34.0), Color(0.18, 0.20, 0.26, 0.9), colPanelBorder, 11)
+			var mBtn: Button = pixelThemeHelper.makeActionButton("MAX", Vector2(138.0, 34.0), Color(0.18, 0.20, 0.26, 0.9), pixelThemeHelper.colPanelBorder, 11, 8, 4)
 			mBtn.disabled = true
 			facRow.add_child(mBtn)
 		else:
 			var upFacCost: int = facTpl.upgradeCosts[curLv - 1]
-			var upFacBtn: Button = makeActionButton("UPGRADE (%d G)" % upFacCost, Vector2(138.0, 34.0), Color(0.18, 0.34, 0.22, 0.96), colEmerald, 11)
+			var upFacBtn: Button = pixelThemeHelper.makeActionButton("UPGRADE (%d G)" % upFacCost, Vector2(138.0, 34.0), Color(0.18, 0.34, 0.22, 0.96), pixelThemeHelper.colEmerald, 11, 8, 4)
 			upFacBtn.disabled = goldVal < upFacCost
 			upFacBtn.pressed.connect(func(): attemptUpgradeOrUnlockFacility(capturedFacId))
 			facRow.add_child(upFacBtn)
 
 	# 4. Turret Pads & Brush Card.
-	var padCard: PanelContainer = makeSectionCard(fortressRightVBox, "TURRET PADS (%d ACTIVE)" % pads.size(), colGold)
+	var padCard: PanelContainer = makeSectionCard(fortressRightVBox, "TURRET PADS (%d ACTIVE)" % pads.size(), pixelThemeHelper.colGold)
 	var padBody: VBoxContainer = padCard.get_node("body") as VBoxContainer
-	padBody.add_child(makeLabel("1. Select a Turret Brush (duplicates allowed):", 11, colMuted))
+	padBody.add_child(pixelThemeHelper.makeLabel("1. Select a Turret Brush (duplicates allowed):", 11, pixelThemeHelper.colMuted))
 
 	var brushGrid: GridContainer = GridContainer.new()
 	brushGrid.columns = 4
@@ -651,11 +689,11 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 		var usable: bool = isItemUsable("turret", tTpl.id, saveRef)
 		var isSelected: bool = (selectedTurretBrush == tTpl.id)
 		var btnText: String = tTpl.displayName if usable else "%s\n(%d G)" % [tTpl.displayName, tTpl.unlockCostGold]
-		var brushBtn: Button = makeActionButton(
+		var brushBtn: Button = pixelThemeHelper.makeActionButton(
 			btnText, Vector2(160.0, 44.0),
-			Color(0.28, 0.24, 0.12, 0.96) if isSelected else colCardBg,
-			colGold if isSelected else (colPanelBorder if usable else colCrimson),
-			10
+			Color(0.28, 0.24, 0.12, 0.96) if isSelected else pixelThemeHelper.colCardBg,
+			pixelThemeHelper.colGold if isSelected else (pixelThemeHelper.colPanelBorder if usable else pixelThemeHelper.colCrimson),
+			10, 8, 4
 		)
 		brushBtn.icon = spriteSheetHelper.loadSpriteTexture(tTpl.iconPath)
 		brushBtn.expand_icon = true
@@ -664,18 +702,20 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 			brushBtn.pressed.connect(func():
 				playClickSfx()
 				selectedTurretBrush = capturedTurretId
-				refreshAll()
+				refreshFortressTab(false)
+				armoryDirty = true
 			)
 		else:
 			brushBtn.disabled = goldVal < tTpl.unlockCostGold
 			brushBtn.pressed.connect(func():
-				if attemptUnlockItem("turret", capturedTurretId):
-					selectedTurretBrush = capturedTurretId
-					refreshAll()
+				var prevBrush: String = selectedTurretBrush
+				selectedTurretBrush = capturedTurretId
+				if not attemptUnlockItem("turret", capturedTurretId):
+					selectedTurretBrush = prevBrush
 			)
 		brushGrid.add_child(brushBtn)
 
-	padBody.add_child(makeLabel("2. Click a Pad to mount the active Brush:", 11, colMuted))
+	padBody.add_child(pixelThemeHelper.makeLabel("2. Click a Pad to mount the active Brush:", 11, pixelThemeHelper.colMuted))
 	var padGrid: GridContainer = GridContainer.new()
 	padGrid.columns = 4
 	padGrid.add_theme_constant_override("h_separation", 6)
@@ -686,7 +726,7 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 		var mountedId: String = str(pads[padIdx])
 		var mountedTpl: turretTemplate = catalog.getTurret(mountedId) if not mountedId.is_empty() else null
 		var padLabel: String = "PAD %d\n%s" % [padIdx + 1, mountedTpl.displayName if mountedTpl != null else "Empty"]
-		var padBtn: Button = makeActionButton(padLabel, Vector2(160.0, 48.0), Color(0.14, 0.18, 0.26, 0.96), colCyan, 10)
+		var padBtn: Button = pixelThemeHelper.makeActionButton(padLabel, Vector2(160.0, 48.0), Color(0.14, 0.18, 0.26, 0.96), pixelThemeHelper.colCyan, 10, 8, 4)
 		if mountedTpl != null:
 			padBtn.icon = spriteSheetHelper.loadSpriteTexture(mountedTpl.iconPath)
 			padBtn.expand_icon = true
@@ -697,15 +737,15 @@ func rebuildFortressRightPanel(saveRef: Object) -> void:
 func makeWallTrackTile(titleStr: String, trackId: String, level: int, cost: int, descStr: String, goldVal: int) -> PanelContainer:
 	var tile: PanelContainer = PanelContainer.new()
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.add_theme_stylebox_override("panel", makePanelStyle(colCardBg, colPanelBorder, 1, 10))
+	tile.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colCardBg, pixelThemeHelper.colPanelBorder, 1, 10))
 	var vBox: VBoxContainer = VBoxContainer.new()
 	vBox.add_theme_constant_override("separation", 6)
 	tile.add_child(vBox)
 
-	vBox.add_child(makeLabel("%s (Lv %d/3)" % [titleStr, level], 13, colCyan))
-	vBox.add_child(makeLabel(descStr, 11, colMuted))
+	vBox.add_child(pixelThemeHelper.makeLabel("%s (Lv %d/3)" % [titleStr, level], 13, pixelThemeHelper.colCyan))
+	vBox.add_child(pixelThemeHelper.makeLabel(descStr, 11, pixelThemeHelper.colMuted))
 	var btnText: String = "MAX" if cost <= 0 else "UPGRADE (%d G)" % cost
-	var btn: Button = makeActionButton(btnText, Vector2(0.0, 34.0), Color(0.18, 0.28, 0.36, 0.96), colCyan, 11)
+	var btn: Button = pixelThemeHelper.makeActionButton(btnText, Vector2(0.0, 34.0), Color(0.18, 0.28, 0.36, 0.96), pixelThemeHelper.colCyan, 11, 8, 4)
 	btn.disabled = (cost <= 0 or goldVal < cost)
 	btn.pressed.connect(func(): attemptUpgradeWall(trackId))
 	vBox.add_child(btn)
@@ -724,7 +764,7 @@ func rebuildArmoryPanel(saveRef: Object) -> void:
 
 	# Top Loadout Strip: 1 Hero + 3 Troops + 2 Spells with 64x64 icons.
 	var heroTpl: heroTemplate = catalog.getHero(str(saveRef.get("equippedHero")))
-	loadoutStripRow.add_child(makeLoadoutGroup("HERO (1)", [heroTpl.iconPath if heroTpl != null else ""], [heroTpl.displayName if heroTpl != null else "None"], colGold))
+	loadoutStripRow.add_child(makeLoadoutGroup("HERO (1)", [heroTpl.iconPath if heroTpl != null else ""], [heroTpl.displayName if heroTpl != null else "None"], pixelThemeHelper.colGold))
 
 	var troopIcons: Array[String] = []
 	var troopNames: Array[String] = []
@@ -732,7 +772,7 @@ func rebuildArmoryPanel(saveRef: Object) -> void:
 		var tTpl: troopTemplate = catalog.getTroop(str(tId))
 		troopIcons.append(tTpl.iconPath if tTpl != null else "")
 		troopNames.append(tTpl.displayName if tTpl != null else str(tId))
-	loadoutStripRow.add_child(makeLoadoutGroup("TROOPS (3)", troopIcons, troopNames, colEmerald))
+	loadoutStripRow.add_child(makeLoadoutGroup("TROOPS (3)", troopIcons, troopNames, pixelThemeHelper.colEmerald))
 
 	var spellIcons: Array[String] = []
 	var spellNames: Array[String] = []
@@ -740,18 +780,18 @@ func rebuildArmoryPanel(saveRef: Object) -> void:
 		var sTpl: spellTemplate = catalog.getSpell(str(sId))
 		spellIcons.append(sTpl.iconPath if sTpl != null else "")
 		spellNames.append(sTpl.displayName if sTpl != null else str(sId))
-	loadoutStripRow.add_child(makeLoadoutGroup("SPELLS (2)", spellIcons, spellNames, colCyan))
+	loadoutStripRow.add_child(makeLoadoutGroup("SPELLS (2)", spellIcons, spellNames, pixelThemeHelper.colCyan))
 
 	# Roster grids: Heroes (3), Troops (8), Turrets (8), Spells (8).
-	buildArmoryGridSection("HEROES (3)", "hero", catalog.getAllHeroes(), saveRef, 3, colGold)
-	buildArmoryGridSection("TROOPS (8)", "troop", catalog.getAllTroops(), saveRef, 4, colEmerald)
-	buildArmoryGridSection("TURRETS (8)", "turret", catalog.getAllTurrets(), saveRef, 4, colGoldDark)
-	buildArmoryGridSection("SPELLS (8)", "spell", catalog.getAllSpells(), saveRef, 4, colCyan)
+	buildArmoryGridSection("HEROES (3)", "hero", catalog.getAllHeroes(), saveRef, 3, pixelThemeHelper.colGold)
+	buildArmoryGridSection("TROOPS (8)", "troop", catalog.getAllTroops(), saveRef, 4, pixelThemeHelper.colEmerald)
+	buildArmoryGridSection("TURRETS (8)", "turret", catalog.getAllTurrets(), saveRef, 4, pixelThemeHelper.colGoldDark)
+	buildArmoryGridSection("SPELLS (8)", "spell", catalog.getAllSpells(), saveRef, 4, pixelThemeHelper.colCyan)
 
 func makeLoadoutGroup(headerText: String, iconPaths: Array, names: Array, accentColor: Color) -> VBoxContainer:
 	var groupBox: VBoxContainer = VBoxContainer.new()
 	groupBox.add_theme_constant_override("separation", 4)
-	var header: Label = makeLabel(headerText, 11, accentColor)
+	var header: Label = pixelThemeHelper.makeLabel(headerText, 11, accentColor)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	groupBox.add_child(header)
 
@@ -765,10 +805,10 @@ func makeLoadoutGroup(headerText: String, iconPaths: Array, names: Array, accent
 		slotCol.custom_minimum_size = Vector2(78.0, 78.0)
 		slotCol.alignment = BoxContainer.ALIGNMENT_CENTER
 		var frame: PanelContainer = PanelContainer.new()
-		frame.add_theme_stylebox_override("panel", makePanelStyle(colCardBg, accentColor, 2, 2))
+		frame.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colCardBg, accentColor, 2, 2))
 		frame.add_child(makeIconRect(str(iconPaths[i]), Vector2(64.0, 64.0)))
 		slotCol.add_child(frame)
-		var lbl: Label = makeLabel(str(names[i]), 9, Color.WHITE)
+		var lbl: Label = pixelThemeHelper.makeLabel(str(names[i]), 9, Color.WHITE)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.clip_text = true
 		lbl.custom_minimum_size = Vector2(76.0, 0.0)
@@ -804,7 +844,7 @@ func buildArmoryGridSection(titleStr: String, category: String, items: Array, sa
 		var card: PanelContainer = PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size = Vector2(0.0, 140.0)
-		card.add_theme_stylebox_override("panel", makePanelStyle(colCardBg, colGold if isEquipped else (accent if usable else colPanelBorder), 2 if isEquipped else 1, 8))
+		card.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colCardBg, pixelThemeHelper.colGold if isEquipped else (accent if usable else pixelThemeHelper.colPanelBorder), 2 if isEquipped else 1, 8))
 		grid.add_child(card)
 
 		var vBox: VBoxContainer = VBoxContainer.new()
@@ -818,14 +858,14 @@ func buildArmoryGridSection(titleStr: String, category: String, items: Array, sa
 
 		var headCol: VBoxContainer = VBoxContainer.new()
 		headCol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var nameLbl: Label = makeLabel(str(item.displayName), 12, colGold if isEquipped else Color.WHITE)
+		var nameLbl: Label = pixelThemeHelper.makeLabel(str(item.displayName), 12, pixelThemeHelper.colGold if isEquipped else Color.WHITE)
 		nameLbl.clip_text = true
 		headCol.add_child(nameLbl)
 		var statusTag: String = "EQUIPPED" if isEquipped else ("OWNED" if owned else ("SANDBOX" if usable else "LOCKED"))
-		headCol.add_child(makeLabel(statusTag, 10, colGold if isEquipped else (colEmerald if owned else (colPurple if usable else colCrimson))))
+		headCol.add_child(pixelThemeHelper.makeLabel(statusTag, 10, pixelThemeHelper.colGold if isEquipped else (pixelThemeHelper.colEmerald if owned else (pixelThemeHelper.colPurple if usable else pixelThemeHelper.colCrimson))))
 		topRow.add_child(headCol)
 
-		var statLbl: Label = makeLabel(formatItemSummary(category, item), 10, colMuted)
+		var statLbl: Label = pixelThemeHelper.makeLabel(formatItemSummary(category, item), 10, pixelThemeHelper.colMuted)
 		statLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		statLbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		vBox.add_child(statLbl)
@@ -833,13 +873,13 @@ func buildArmoryGridSection(titleStr: String, category: String, items: Array, sa
 		var capturedId: String = itemId
 		if not usable:
 			var cost: int = int(item.unlockCostGold)
-			var unlockBtn: Button = makeActionButton("UNLOCK (%d G)" % cost, Vector2(0.0, 32.0), Color(0.28, 0.22, 0.10, 0.96), colGold, 11)
+			var unlockBtn: Button = pixelThemeHelper.makeActionButton("UNLOCK (%d G)" % cost, Vector2(0.0, 32.0), Color(0.28, 0.22, 0.10, 0.96), pixelThemeHelper.colGold, 11, 8, 4)
 			unlockBtn.disabled = goldVal < cost
 			unlockBtn.pressed.connect(func(): attemptUnlockItem(category, capturedId))
 			vBox.add_child(unlockBtn)
 		else:
 			var btnLabel: String = "BRUSH ACTIVE" if (category == "turret" and isEquipped) else ("SELECT BRUSH" if category == "turret" else ("EQUIPPED" if isEquipped else "EQUIP"))
-			var equipBtn: Button = makeActionButton(btnLabel, Vector2(0.0, 32.0), Color(0.24, 0.20, 0.10, 0.96) if isEquipped else Color(0.16, 0.26, 0.34, 0.96), colGold if isEquipped else accent, 11)
+			var equipBtn: Button = pixelThemeHelper.makeActionButton(btnLabel, Vector2(0.0, 32.0), Color(0.24, 0.20, 0.10, 0.96) if isEquipped else Color(0.16, 0.26, 0.34, 0.96), pixelThemeHelper.colGold if isEquipped else accent, 11, 8, 4)
 			equipBtn.disabled = isEquipped
 			equipBtn.pressed.connect(func():
 				if category == "hero":
@@ -851,7 +891,8 @@ func buildArmoryGridSection(titleStr: String, category: String, items: Array, sa
 				elif category == "turret":
 					playClickSfx()
 					selectedTurretBrush = capturedId
-					refreshAll()
+					refreshArmoryTab()
+					fortressDirty = true
 			)
 			vBox.add_child(equipBtn)
 
@@ -869,7 +910,7 @@ func rebuildCampaignPanel(saveRef: Object) -> void:
 
 	# Chapter Header Banner + Tutorial Replay.
 	var headerPanel: PanelContainer = PanelContainer.new()
-	headerPanel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colGoldDark, 2, 16))
+	headerPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colGoldDark, 2, 16))
 	campaignVBox.add_child(headerPanel)
 
 	var hRow: HBoxContainer = HBoxContainer.new()
@@ -878,11 +919,11 @@ func rebuildCampaignPanel(saveRef: Object) -> void:
 
 	var titleCol: VBoxContainer = VBoxContainer.new()
 	titleCol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titleCol.add_child(makeLabel("CHAPTER 1: GREENWOOD FRONTIER", 22, colGold))
-	titleCol.add_child(makeLabel("Hold the frontier roads through waves of raiders, archers, harpies, and the Iron Ram boss.", 13, colMuted))
+	titleCol.add_child(pixelThemeHelper.makeLabel("CHAPTER 1: GREENWOOD FRONTIER", 22, pixelThemeHelper.colGold))
+	titleCol.add_child(pixelThemeHelper.makeLabel("Hold the frontier roads through waves of raiders, archers, harpies, and the Iron Ram boss.", 13, pixelThemeHelper.colMuted))
 	hRow.add_child(titleCol)
 
-	var replayTutBtn: Button = makeActionButton("REPLAY TUTORIAL", Vector2(190.0, 46.0), Color(0.16, 0.24, 0.34, 0.96), colCyan, 13)
+	var replayTutBtn: Button = pixelThemeHelper.makeActionButton("REPLAY TUTORIAL", Vector2(190.0, 46.0), Color(0.16, 0.24, 0.34, 0.96), pixelThemeHelper.colCyan, 13, 8, 4)
 	replayTutBtn.pressed.connect(func(): launchLevel("tutorialLevel", true))
 	hRow.add_child(replayTutBtn)
 
@@ -901,7 +942,7 @@ func rebuildCampaignPanel(saveRef: Object) -> void:
 		var card: PanelContainer = PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size = Vector2(0.0, 300.0)
-		card.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colCrimson if isBossStage else colGoldDark, 2, 16))
+		card.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colCrimson if isBossStage else pixelThemeHelper.colGoldDark, 2, 16))
 		cardsRow.add_child(card)
 
 		var vBox: VBoxContainer = VBoxContainer.new()
@@ -910,36 +951,36 @@ func rebuildCampaignPanel(saveRef: Object) -> void:
 
 		var badgeRow: HBoxContainer = HBoxContainer.new()
 		vBox.add_child(badgeRow)
-		var numLbl: Label = makeLabel("STAGE 1-%d" % lvl.levelIndex, 13, colCrimson if isBossStage else colCyan)
+		var numLbl: Label = pixelThemeHelper.makeLabel("STAGE 1-%d" % lvl.levelIndex, 13, pixelThemeHelper.colCrimson if isBossStage else pixelThemeHelper.colCyan)
 		numLbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		badgeRow.add_child(numLbl)
 		if isBossStage:
-			badgeRow.add_child(makeLabel("BOSS", 12, colCrimson))
+			badgeRow.add_child(pixelThemeHelper.makeLabel("BOSS", 12, pixelThemeHelper.colCrimson))
 		if isCleared:
-			badgeRow.add_child(makeLabel("  CLEARED", 12, colEmerald))
+			badgeRow.add_child(pixelThemeHelper.makeLabel("  CLEARED", 12, pixelThemeHelper.colEmerald))
 
-		var nameLbl: Label = makeLabel(lvl.displayName, 20, colGold)
+		var nameLbl: Label = pixelThemeHelper.makeLabel(lvl.displayName, 20, pixelThemeHelper.colGold)
 		nameLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vBox.add_child(nameLbl)
 
-		var mechLbl: Label = makeLabel("Waves: %d  |  Feature: %s" % [lvl.waves.size(), lvl.chapterMechanicTag.to_upper()], 12, colCyan)
+		var mechLbl: Label = pixelThemeHelper.makeLabel("Waves: %d  |  Feature: %s" % [lvl.waves.size(), lvl.chapterMechanicTag.to_upper()], 12, pixelThemeHelper.colCyan)
 		vBox.add_child(mechLbl)
 
-		var descLbl: Label = makeLabel(lvl.description, 13, Color.WHITE)
+		var descLbl: Label = pixelThemeHelper.makeLabel(lvl.description, 13, Color.WHITE)
 		descLbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		descLbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		vBox.add_child(descLbl)
 
-		var rewardLbl: Label = makeLabel("First Clear: %d G  |  Replay: %d G" % [lvl.firstClearGold, lvl.replayGold], 12, colGold)
+		var rewardLbl: Label = pixelThemeHelper.makeLabel("First Clear: %d G  |  Replay: %d G" % [lvl.firstClearGold, lvl.replayGold], 12, pixelThemeHelper.colGold)
 		vBox.add_child(rewardLbl)
 
 		var capturedLvlId: String = lvl.id
-		var startBtn: Button = makeActionButton("START SIEGE", Vector2(0.0, 48.0), Color(0.20, 0.42, 0.24, 0.96) if not isBossStage else Color(0.46, 0.16, 0.18, 0.96), colGold, 15)
+		var startBtn: Button = pixelThemeHelper.makeActionButton("START SIEGE", Vector2(0.0, 48.0), Color(0.20, 0.42, 0.24, 0.96) if not isBossStage else Color(0.46, 0.16, 0.18, 0.96), pixelThemeHelper.colGold, 15, 8, 4)
 		startBtn.pressed.connect(func(): launchLevel(capturedLvlId, true))
 		vBox.add_child(startBtn)
 
 	# Locked Chapter Roadmap Strip (1-4 .. 1-10).
-	var roadPanel: PanelContainer = makeSectionCard(campaignVBox, "CHAPTER 1 ROADMAP (COMING SOON)", colMuted)
+	var roadPanel: PanelContainer = makeSectionCard(campaignVBox, "CHAPTER 1 ROADMAP (COMING SOON)", pixelThemeHelper.colMuted)
 	var roadBody: VBoxContainer = roadPanel.get_node("body") as VBoxContainer
 	var roadRow: HBoxContainer = HBoxContainer.new()
 	roadRow.add_theme_constant_override("separation", 8)
@@ -950,9 +991,9 @@ func rebuildCampaignPanel(saveRef: Object) -> void:
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if stageNum == 10:
 			chip.size_flags_stretch_ratio = 2.6
-		chip.add_theme_stylebox_override("panel", makePanelStyle(Color(0.09, 0.10, 0.14, 0.85), Color(0.32, 0.36, 0.44, 0.75), 1, 8))
+		chip.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(Color(0.09, 0.10, 0.14, 0.85), Color(0.32, 0.36, 0.44, 0.75), 1, 8))
 		var chipText: String = "1-10\nCHAPTER BOSS\nCOMING SOON" if stageNum == 10 else "1-%d\nLOCKED" % stageNum
-		var chipLbl: Label = makeLabel(chipText, 11, colCrimson if stageNum == 10 else colMuted)
+		var chipLbl: Label = pixelThemeHelper.makeLabel(chipText, 11, pixelThemeHelper.colCrimson if stageNum == 10 else pixelThemeHelper.colMuted)
 		chipLbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		chipLbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		chip.add_child(chipLbl)
@@ -1002,7 +1043,7 @@ func formatItemSummary(category: String, item: Variant) -> String:
 func makeSectionCard(parentNode: Node, titleText: String, accentColor: Color) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, accentColor.darkened(0.25), 2, 12))
+	panel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, accentColor.darkened(0.25), 2, 12))
 	parentNode.add_child(panel)
 
 	var vBox: VBoxContainer = VBoxContainer.new()
@@ -1010,7 +1051,7 @@ func makeSectionCard(parentNode: Node, titleText: String, accentColor: Color) ->
 	vBox.add_theme_constant_override("separation", 8)
 	panel.add_child(vBox)
 
-	vBox.add_child(makeLabel(titleText, 13, accentColor))
+	vBox.add_child(pixelThemeHelper.makeLabel(titleText, 13, accentColor))
 	return panel
 
 func makeIconRect(iconPath: String, minSize: Vector2) -> TextureRect:
@@ -1065,49 +1106,3 @@ func getRuntimeTelemetry() -> Dictionary:
 		"equippedTroops": saveRef.get("equippedTroops").duplicate() if (saveRef != null and "equippedTroops" in saveRef) else [],
 		"equippedSpells": saveRef.get("equippedSpells").duplicate() if (saveRef != null and "equippedSpells" in saveRef) else []
 	}
-
-# --- UI Style Helpers ---
-
-func makeLabel(textStr: String, fontSize: int, color: Color) -> Label:
-	var lbl: Label = Label.new()
-	lbl.text = textStr
-	lbl.add_theme_font_size_override("font_size", fontSize)
-	lbl.add_theme_color_override("font_color", color)
-	return lbl
-
-func makeActionButton(labelText: String, minSize: Vector2, bgColor: Color, borderColor: Color, fontSize: int) -> Button:
-	var btn: Button = Button.new()
-	btn.text = labelText
-	btn.custom_minimum_size = minSize
-	btn.add_theme_font_size_override("font_size", fontSize)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	btn.add_theme_color_override("font_hover_color", colGold)
-	btn.add_theme_stylebox_override("normal", makeButtonStyle(bgColor, borderColor, 2))
-	btn.add_theme_stylebox_override("hover", makeButtonStyle(bgColor.lightened(0.14), colGold, 2))
-	btn.add_theme_stylebox_override("pressed", makeButtonStyle(bgColor.darkened(0.16), colGold, 2))
-	btn.add_theme_stylebox_override("disabled", makeButtonStyle(Color(0.12, 0.13, 0.16, 0.72), Color(0.28, 0.30, 0.36, 0.72), 1))
-	return btn
-
-func makePanelStyle(bg: Color, border: Color, borderWidth: int, pad: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(borderWidth)
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
-	return sb
-
-func makeButtonStyle(bg: Color, border: Color, borderWidth: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(borderWidth)
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	return sb

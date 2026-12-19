@@ -8,18 +8,6 @@ const battleScenePath: String = "res://scenes/battle/battleScene.tscn"
 const fortressHubScenePath: String = "res://scenes/ui/fortressHub.tscn"
 const fortressCoreScenePath: String = "res://scenes/entities/fortressCore.tscn"
 
-# --- Color Palette (Iron & Aged Gold Pixel Theme) ---
-const colBgDark: Color = Color(0.06, 0.08, 0.11, 1.0)
-const colPanelBg: Color = Color(0.09, 0.11, 0.16, 0.94)
-const colPanelBorder: Color = Color(0.48, 0.54, 0.64, 0.95)
-const colGold: Color = Color(0.96, 0.80, 0.30, 1.0)
-const colGoldDark: Color = Color(0.62, 0.48, 0.16, 1.0)
-const colCyan: Color = Color(0.32, 0.86, 1.0, 1.0)
-const colEmerald: Color = Color(0.24, 0.72, 0.38, 1.0)
-const colCrimson: Color = Color(0.76, 0.24, 0.24, 1.0)
-const colPurple: Color = Color(0.76, 0.42, 1.0, 1.0)
-const colMuted: Color = Color(0.72, 0.76, 0.84, 1.0)
-
 # --- Exposed References for Tests & Runtime Bridge ---
 var playButton: Button = null
 var settingsButton: Button = null
@@ -55,7 +43,7 @@ func _ready() -> void:
 
 func _draw() -> void:
 	# Subtle stone grid background texture and crisp gold outer frame.
-	draw_rect(Rect2(Vector2.ZERO, size), colBgDark, true)
+	draw_rect(Rect2(Vector2.ZERO, size), pixelThemeHelper.colBgDark, true)
 	var gridStep: float = 48.0
 	var gridColor: Color = Color(0.11, 0.14, 0.20, 0.45)
 	var xPos: float = 0.0
@@ -127,21 +115,21 @@ func buildLeftMenuColumn(parentRow: HBoxContainer) -> void:
 	parentRow.add_child(leftCol)
 
 	# Chapter tag, Title, and Subtitle.
-	var chapterTag: Label = makeLabel("CHAPTER I  |  GREENWOOD FRONTIER", 13, colCyan)
+	var chapterTag: Label = pixelThemeHelper.makeLabel("CHAPTER I  |  GREENWOOD FRONTIER", 13, pixelThemeHelper.colCyan)
 	leftCol.add_child(chapterTag)
 
-	var titleLabel: Label = makeLabel("IRONCLAD", 68, colGold)
+	var titleLabel: Label = pixelThemeHelper.makeLabel("IRONCLAD", 68, pixelThemeHelper.colGold)
 	titleLabel.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
 	titleLabel.add_theme_constant_override("shadow_offset_x", 4)
 	titleLabel.add_theme_constant_override("shadow_offset_y", 4)
 	leftCol.add_child(titleLabel)
 
-	var subtitleLabel: Label = makeLabel("360-Degree Pixel Fortress Survival", 19, Color(0.94, 0.92, 0.86, 1.0))
+	var subtitleLabel: Label = pixelThemeHelper.makeLabel("360-Degree Pixel Fortress Survival", 19, Color(0.94, 0.92, 0.86, 1.0))
 	leftCol.add_child(subtitleLabel)
 
 	var divider: ColorRect = ColorRect.new()
 	divider.custom_minimum_size = Vector2(360.0, 3.0)
-	divider.color = colGoldDark
+	divider.color = pixelThemeHelper.colGoldDark
 	leftCol.add_child(divider)
 
 	var spacerTop: Control = Control.new()
@@ -155,15 +143,15 @@ func buildLeftMenuColumn(parentRow: HBoxContainer) -> void:
 	btnStack.add_theme_constant_override("separation", 14)
 	leftCol.add_child(btnStack)
 
-	playButton = makeMenuButton("PLAY", Vector2(340.0, 60.0), Color(0.18, 0.42, 0.24, 0.96), colGold, 22)
+	playButton = pixelThemeHelper.makeActionButton("PLAY", Vector2(340.0, 60.0), Color(0.18, 0.42, 0.24, 0.96), pixelThemeHelper.colGold, 22)
 	playButton.pressed.connect(Callable(self, "onPlayPressed"))
 	btnStack.add_child(playButton)
 
-	settingsButton = makeMenuButton("SETTINGS", Vector2(340.0, 52.0), Color(0.16, 0.20, 0.28, 0.96), colPanelBorder, 18)
+	settingsButton = pixelThemeHelper.makeActionButton("SETTINGS", Vector2(340.0, 52.0), Color(0.16, 0.20, 0.28, 0.96), pixelThemeHelper.colPanelBorder, 18)
 	settingsButton.pressed.connect(Callable(self, "onSettingsPressed"))
 	btnStack.add_child(settingsButton)
 
-	quitButton = makeMenuButton("QUIT", Vector2(340.0, 48.0), Color(0.32, 0.14, 0.16, 0.95), Color(0.80, 0.40, 0.40, 1.0), 17)
+	quitButton = pixelThemeHelper.makeActionButton("QUIT", Vector2(340.0, 48.0), Color(0.32, 0.14, 0.16, 0.95), Color(0.80, 0.40, 0.40, 1.0), 17)
 	quitButton.visible = not (OS.has_feature("web") or OS.has_feature("mobile"))
 	quitButton.pressed.connect(Callable(self, "onQuitPressed"))
 	btnStack.add_child(quitButton)
@@ -176,10 +164,10 @@ func buildLeftMenuColumn(parentRow: HBoxContainer) -> void:
 	var statusPanel: PanelContainer = PanelContainer.new()
 	statusPanel.custom_minimum_size = Vector2(400.0, 44.0)
 	statusPanel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	statusPanel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colPanelBorder, 2, 10))
+	statusPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colPanelBorder, 2, 10))
 	leftCol.add_child(statusPanel)
 
-	statusBadgeLabel = makeLabel("TIER 1  |  0 G", 13, colMuted)
+	statusBadgeLabel = pixelThemeHelper.makeLabel("TIER 1  |  0 G", 13, pixelThemeHelper.colMuted)
 	statusBadgeLabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	statusPanel.add_child(statusBadgeLabel)
 
@@ -188,14 +176,14 @@ func buildRightPreviewColumn(parentRow: HBoxContainer) -> void:
 	rightPanel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rightPanel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rightPanel.custom_minimum_size = Vector2(580.0, 520.0)
-	rightPanel.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colGoldDark, 3, 16))
+	rightPanel.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colGoldDark, 3, 16))
 	parentRow.add_child(rightPanel)
 
 	var vBox: VBoxContainer = VBoxContainer.new()
 	vBox.add_theme_constant_override("separation", 10)
 	rightPanel.add_child(vBox)
 
-	previewHeaderLabel = makeLabel("LIVE FORTRESS PREVIEW", 15, colGold)
+	previewHeaderLabel = pixelThemeHelper.makeLabel("LIVE FORTRESS PREVIEW", 15, pixelThemeHelper.colGold)
 	previewHeaderLabel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vBox.add_child(previewHeaderLabel)
 
@@ -229,11 +217,11 @@ func buildRightPreviewColumn(parentRow: HBoxContainer) -> void:
 
 	var cam: Camera2D = Camera2D.new()
 	cam.position = Vector2.ZERO
-	cam.zoom = Vector2(0.88, 0.88)
+	cam.zoom = Vector2(0.82, 0.82)
 	cam.enabled = true
 	vp.add_child(cam)
 
-	previewFooterLabel = makeLabel("Timber Outpost  |  4 Pads  |  Walls R:0 S:0", 13, colMuted)
+	previewFooterLabel = pixelThemeHelper.makeLabel("Timber Outpost  |  4 Pads  |  Walls R:0 S:0", 13, pixelThemeHelper.colMuted)
 	previewFooterLabel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vBox.add_child(previewFooterLabel)
 
@@ -251,14 +239,14 @@ func buildSettingsModal() -> void:
 
 	var card: PanelContainer = PanelContainer.new()
 	card.custom_minimum_size = Vector2(540.0, 410.0)
-	card.add_theme_stylebox_override("panel", makePanelStyle(colPanelBg, colGold, 3, 24))
+	card.add_theme_stylebox_override("panel", pixelThemeHelper.makePanelStyle(pixelThemeHelper.colPanelBg, pixelThemeHelper.colGold, 3, 24))
 	center.add_child(card)
 
 	var vBox: VBoxContainer = VBoxContainer.new()
 	vBox.add_theme_constant_override("separation", 16)
 	card.add_child(vBox)
 
-	var header: Label = makeLabel("SETTINGS", 26, colGold)
+	var header: Label = pixelThemeHelper.makeLabel("SETTINGS", 26, pixelThemeHelper.colGold)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vBox.add_child(header)
 
@@ -269,10 +257,10 @@ func buildSettingsModal() -> void:
 
 	var volTop: HBoxContainer = HBoxContainer.new()
 	volCol.add_child(volTop)
-	var volTitle: Label = makeLabel("MASTER VOLUME", 14, Color.WHITE)
+	var volTitle: Label = pixelThemeHelper.makeLabel("MASTER VOLUME", 14, Color.WHITE)
 	volTitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	volTop.add_child(volTitle)
-	volumePercentLabel = makeLabel("80%", 14, colCyan)
+	volumePercentLabel = pixelThemeHelper.makeLabel("80%", 14, pixelThemeHelper.colCyan)
 	volTop.add_child(volumePercentLabel)
 
 	volumeSlider = HSlider.new()
@@ -287,10 +275,10 @@ func buildSettingsModal() -> void:
 	var heroRow: HBoxContainer = HBoxContainer.new()
 	heroRow.add_theme_constant_override("separation", 12)
 	vBox.add_child(heroRow)
-	var heroLbl: Label = makeLabel("DEFAULT HERO CONTROL", 14, Color.WHITE)
+	var heroLbl: Label = pixelThemeHelper.makeLabel("DEFAULT HERO CONTROL", 14, Color.WHITE)
 	heroLbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heroRow.add_child(heroLbl)
-	heroControlButton = makeMenuButton("TACTICAL", Vector2(180.0, 42.0), Color(0.16, 0.24, 0.36, 0.96), colCyan, 14)
+	heroControlButton = pixelThemeHelper.makeActionButton("TACTICAL", Vector2(180.0, 42.0), Color(0.16, 0.24, 0.36, 0.96), pixelThemeHelper.colCyan, 14)
 	heroControlButton.pressed.connect(Callable(self, "onHeroControlToggled"))
 	heroRow.add_child(heroControlButton)
 
@@ -302,14 +290,14 @@ func buildSettingsModal() -> void:
 	var sandboxRow: HBoxContainer = HBoxContainer.new()
 	sandboxRow.add_theme_constant_override("separation", 12)
 	sandboxCol.add_child(sandboxRow)
-	var sandboxLbl: Label = makeLabel("SANDBOX UNLOCK ALL", 14, colPurple)
+	var sandboxLbl: Label = pixelThemeHelper.makeLabel("SANDBOX UNLOCK ALL", 14, pixelThemeHelper.colPurple)
 	sandboxLbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sandboxRow.add_child(sandboxLbl)
-	sandboxToggleButton = makeMenuButton("OFF", Vector2(180.0, 42.0), Color(0.22, 0.18, 0.28, 0.96), colPurple, 14)
+	sandboxToggleButton = pixelThemeHelper.makeActionButton("OFF", Vector2(180.0, 42.0), Color(0.22, 0.18, 0.28, 0.96), pixelThemeHelper.colPurple, 14)
 	sandboxToggleButton.pressed.connect(Callable(self, "onSandboxButtonPressed"))
 	sandboxRow.add_child(sandboxToggleButton)
 
-	var sandboxNote: Label = makeLabel("Unlocks all Heroes, Troops, Turrets, Spells & Facilities free for testing.", 12, colMuted)
+	var sandboxNote: Label = pixelThemeHelper.makeLabel("Unlocks all Heroes, Troops, Turrets, Spells & Facilities free for testing.", 12, pixelThemeHelper.colMuted)
 	sandboxNote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sandboxCol.add_child(sandboxNote)
 
@@ -319,11 +307,11 @@ func buildSettingsModal() -> void:
 	resetRow.alignment = BoxContainer.ALIGNMENT_CENTER
 	vBox.add_child(resetRow)
 
-	resetSaveButton = makeMenuButton("RESET SAVE", Vector2(220.0, 44.0), Color(0.38, 0.14, 0.16, 0.96), colCrimson, 14)
+	resetSaveButton = pixelThemeHelper.makeActionButton("RESET SAVE", Vector2(220.0, 44.0), Color(0.38, 0.14, 0.16, 0.96), pixelThemeHelper.colCrimson, 14)
 	resetSaveButton.pressed.connect(Callable(self, "onResetSavePressed"))
 	resetRow.add_child(resetSaveButton)
 
-	var closeBtn: Button = makeMenuButton("CLOSE", Vector2(180.0, 44.0), Color(0.18, 0.22, 0.30, 0.96), colPanelBorder, 15)
+	var closeBtn: Button = pixelThemeHelper.makeActionButton("CLOSE", Vector2(180.0, 44.0), Color(0.18, 0.22, 0.30, 0.96), pixelThemeHelper.colPanelBorder, 15)
 	closeBtn.pressed.connect(Callable(self, "onCloseSettingsPressed"))
 	resetRow.add_child(closeBtn)
 
@@ -371,7 +359,7 @@ func refreshUi() -> void:
 	if statusBadgeLabel != null:
 		var sandboxTag: String = "  |  SANDBOX: ON" if sandboxOn else ""
 		statusBadgeLabel.text = "%s  |  %d G%s" % [tierName.to_upper(), goldVal, sandboxTag]
-		statusBadgeLabel.add_theme_color_override("font_color", colPurple if sandboxOn else colGold)
+		statusBadgeLabel.add_theme_color_override("font_color", pixelThemeHelper.colPurple if sandboxOn else pixelThemeHelper.colGold)
 
 	if previewHeaderLabel != null:
 		previewHeaderLabel.text = "TIER %d  |  %s" % [tierNum, tierName.to_upper()]
@@ -386,9 +374,9 @@ func refreshUi() -> void:
 		heroControlButton.text = "MANUAL" if manualOn else "TACTICAL"
 	if sandboxToggleButton != null:
 		sandboxToggleButton.text = "ON" if sandboxOn else "OFF"
-		sandboxToggleButton.add_theme_stylebox_override("normal", makeButtonStyle(
+		sandboxToggleButton.add_theme_stylebox_override("normal", pixelThemeHelper.makeButtonStyle(
 			Color(0.42, 0.20, 0.56, 0.96) if sandboxOn else Color(0.20, 0.18, 0.26, 0.96),
-			colGold if sandboxOn else colPurple,
+			pixelThemeHelper.colGold if sandboxOn else pixelThemeHelper.colPurple,
 			2
 		))
 	if resetSaveButton != null:
@@ -490,48 +478,3 @@ func getRuntimeTelemetry() -> Dictionary:
 		"sandboxUnlockAll": bool(saveRef.get("sandboxUnlockAll")) if (saveRef != null and "sandboxUnlockAll" in saveRef) else false,
 		"settingsOpen": settingsModal.visible if settingsModal != null else false
 	}
-
-# --- UI Style Helpers ---
-
-func makeLabel(textStr: String, fontSize: int, color: Color) -> Label:
-	var lbl: Label = Label.new()
-	lbl.text = textStr
-	lbl.add_theme_font_size_override("font_size", fontSize)
-	lbl.add_theme_color_override("font_color", color)
-	return lbl
-
-func makeMenuButton(labelText: String, minSize: Vector2, bgColor: Color, borderColor: Color, fontSize: int) -> Button:
-	var btn: Button = Button.new()
-	btn.text = labelText
-	btn.custom_minimum_size = minSize
-	btn.add_theme_font_size_override("font_size", fontSize)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	btn.add_theme_color_override("font_hover_color", colGold)
-	btn.add_theme_stylebox_override("normal", makeButtonStyle(bgColor, borderColor, 2))
-	btn.add_theme_stylebox_override("hover", makeButtonStyle(bgColor.lightened(0.14), colGold, 2))
-	btn.add_theme_stylebox_override("pressed", makeButtonStyle(bgColor.darkened(0.18), colGold, 2))
-	return btn
-
-func makePanelStyle(bg: Color, border: Color, borderWidth: int, pad: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(borderWidth)
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
-	return sb
-
-func makeButtonStyle(bg: Color, border: Color, borderWidth: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(borderWidth)
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	return sb

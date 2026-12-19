@@ -66,19 +66,34 @@ func testAudioManagerReadyAndPlayback(runner: SceneTree) -> void:
 	var originalVolume: float = float(audio.getMasterVolume())
 	audio.setMasterVolume(0.5)
 	runner.assertApprox(float(audio.getMasterVolume()), 0.5, 0.01, "setMasterVolume(0.5) sets volume to 0.5")
+	if "playerPool" in audio:
+		var pool: Array = audio.get("playerPool")
+		for p in pool:
+			if p is AudioStreamPlayer:
+				runner.assertApprox((p as AudioStreamPlayer).volume_db, 0.0, 0.001, "pooled AudioStreamPlayer stays at 0.0 dB (no double attenuation)")
+	if AudioServer.get_bus_count() > 0:
+		runner.assertApprox(AudioServer.get_bus_volume_db(0), linear_to_db(0.5), 0.05, "Master bus 0 reflects setMasterVolume(0.5)")
+		runner.assertEq(AudioServer.is_bus_mute(0), false, "Master bus 0 is unmuted at 0.5 volume")
+
 	audio.setMasterVolume(-0.4)
 	runner.assertApprox(float(audio.getMasterVolume()), 0.0, 0.01, "setMasterVolume clamps negative values to 0.0")
+	if AudioServer.get_bus_count() > 0:
+		runner.assertEq(AudioServer.is_bus_mute(0), true, "Master bus 0 is muted at 0.0 volume")
 	audio.setMasterVolume(1.8)
 	runner.assertApprox(float(audio.getMasterVolume()), 1.0, 0.01, "setMasterVolume clamps values above 1.0 to 1.0")
 	audio.setMasterVolume(0.5)
 
-	# Trigger all synthesized retro SFX cleanly in headless mode.
+	# Trigger all synthesized retro SFX cleanly in headless mode and confirm no player attenuation.
 	audio.playClick()
 	audio.playHit()
 	audio.playSpell()
 	audio.playLevelUp()
 	audio.playVictory()
 	audio.playDefeat()
+	if "playerPool" in audio:
+		for p in audio.get("playerPool"):
+			if p is AudioStreamPlayer:
+				runner.assertApprox((p as AudioStreamPlayer).volume_db, 0.0, 0.001, "playSfx leaves pooled player at 0.0 dB")
 	audio.setMasterVolume(originalVolume)
 
 	if "sfxStreams" in audio:
@@ -178,14 +193,25 @@ func testFortressHubUpgradesAndSandbox(runner: SceneTree) -> void:
 	runner.assertEq(tempSave.turretPads[4], "frostSpire", "save assigns frostSpire to pad 4")
 	runner.assertTrue(hub.previewFortress.turretsRoot.get_node_or_null("turretPad_4_frostSpire") != null, "live preview mounts frostSpire on pad 4")
 
+	# Verify scoped refresh avoids re-instantiating previewFortress when equipping Armory items or refreshing Tab 0 UI only.
+	var pad0NodeBefore: Node = hub.previewFortress.turretsRoot.get_node_or_null("turretPad_0_archerTower")
+	var pad0IdBefore: int = pad0NodeBefore.get_instance_id() if pad0NodeBefore != null else 0
+	hub.refreshFortressTab(false)
+	var pad0NodeAfterBrush: Node = hub.previewFortress.turretsRoot.get_node_or_null("turretPad_0_archerTower")
+	runner.assertEq(pad0NodeAfterBrush.get_instance_id() if pad0NodeAfterBrush != null else -1, pad0IdBefore, "refreshFortressTab(false) preserves live preview turret nodes")
+
 	# Reset to fresh save (gold == 0), enable Sandbox Unlock-All, verify all locked items equip immediately.
 	tempSave.resetSave(false)
 	runner.assertEq(tempSave.gold, 0, "fresh save has 0 gold")
 	tempSave.setSandboxUnlockAll(true)
 	hub.refreshAll()
+	var sandboxPad0Before: Node = hub.previewFortress.turretsRoot.get_node_or_null("turretPad_0_archerTower")
+	var sandboxPad0Id: int = sandboxPad0Before.get_instance_id() if sandboxPad0Before != null else 0
 	runner.assertTrue(hub.attemptEquipHero("summonerHero"), "sandbox allows equipping summonerHero with 0 gold")
 	runner.assertTrue(hub.attemptToggleEquipTroop("drakeTroop"), "sandbox allows equipping drakeTroop with 0 gold")
 	runner.assertTrue(hub.attemptToggleEquipSpell("divineBlessing"), "sandbox allows equipping divineBlessing with 0 gold")
+	var sandboxPad0AfterEquip: Node = hub.previewFortress.turretsRoot.get_node_or_null("turretPad_0_archerTower")
+	runner.assertEq(sandboxPad0AfterEquip.get_instance_id() if sandboxPad0AfterEquip != null else -1, sandboxPad0Id, "armory equip calls do not rebuild previewFortress")
 	runner.assertTrue(hub.attemptAssignTurretPad(0, "ballistaTower"), "sandbox allows mounting ballistaTower on pad 0")
 	runner.assertEq(tempSave.equippedHero, "summonerHero", "summonerHero equipped in sandbox")
 	runner.assertEq(tempSave.equippedTroops.size(), 3, "equippedTroops stays valid at length 3")
@@ -194,13 +220,15 @@ func testFortressHubUpgradesAndSandbox(runner: SceneTree) -> void:
 	runner.assertTrue(tempSave.equippedSpells.has("divineBlessing"), "divineBlessing rotated into equippedSpells")
 	runner.assertEq(tempSave.turretPads[0], "ballistaTower", "ballistaTower mounted on pad 0 in sandbox")
 
-	# Test campaign level launch parameter handoff without transitioning scenes.
+	# Test campaign level launch parameter handoff without transitioning scenes, then restore original value.
 	var battleCtrlScript: Script = load("res://scripts/systems/battleSceneController.gd")
+	var originalPendingLevelId: String = str(battleCtrlScript.get("pendingLevelId"))
 	battleCtrlScript.set("pendingLevelId", "level1_1")
 	var route: Dictionary = hub.launchLevel("level1_3", false)
 	runner.assertEq(str(route.get("scenePath", "")), battleScenePath, "launchLevel targets battleScene.tscn")
 	runner.assertEq(str(route.get("levelId", "")), "level1_3", "launchLevel returns level1_3")
 	runner.assertEq(str(battleCtrlScript.get("pendingLevelId")), "level1_3", "launchLevel sets battleSceneController.pendingLevelId")
+	battleCtrlScript.set("pendingLevelId", originalPendingLevelId)
 
 	# Verify tab switching and telemetry hook.
 	hub.selectTab(1)

@@ -39,6 +39,7 @@ func buildPlayerPool() -> void:
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.name = "sfxPlayer_%d" % i
 		player.bus = "Master"
+		player.volume_db = 0.0
 		add_child(player)
 		playerPool.append(player)
 
@@ -139,11 +140,12 @@ func getMasterVolume() -> float:
 	return masterVolume
 
 func applyVolumeToOutputs() -> void:
+	# Attenuate exclusively on Master bus 0 so pooled players at 0.0 dB never double-attenuate.
 	var muted: bool = masterVolume <= 0.001
 	var dbVal: float = -80.0 if muted else linear_to_db(masterVolume)
 	for player in playerPool:
 		if player != null and is_instance_valid(player):
-			player.volume_db = dbVal
+			player.volume_db = 0.0
 	if AudioServer.get_bus_count() > 0:
 		AudioServer.set_bus_volume_db(0, dbVal)
 		AudioServer.set_bus_mute(0, muted)
@@ -162,7 +164,7 @@ func playSfx(sfxKey: String) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	player.stream = streamObj as AudioStream
-	player.volume_db = linear_to_db(masterVolume)
+	player.volume_db = 0.0
 	player.play()
 
 func playClick() -> void:
