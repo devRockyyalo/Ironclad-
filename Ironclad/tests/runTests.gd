@@ -74,6 +74,9 @@ func runAllTests() -> void:
 	var touchTutorialSuite: RefCounted = load("res://tests/testTouchAndTutorial.gd").new()
 	touchTutorialSuite.runSuite(self)
 
+	var menusHubSuite: RefCounted = load("res://tests/testMenusAndHub.gd").new()
+	menusHubSuite.runSuite(self)
+
 	print("-------------------------------------")
 	print("Summary: %d passed, %d failed" % [passedCount, failedCount])
 	if failedCount > 0:

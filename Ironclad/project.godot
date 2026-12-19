@@ -8,7 +8,7 @@ config_version=5
 config/name="Ironclad"
 config/description="Landscape Pixel-Art Mobile Fortress Survival Defense"
 config/version="0.1.0-build1"
-run/main_scene="res://scenes/bootCheck.tscn"
+run/main_scene="res://scenes/ui/mainMenu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
@@ -16,6 +16,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 ironcladRuntimeBridge="*res://scripts/autoload/ironcladRuntimeBridge.gd"
 gameCatalog="*res://scripts/autoload/gameCatalog.gd"
 saveManager="*res://scripts/autoload/saveManager.gd"
+audioManager="*res://scripts/autoload/audioManager.gd"
 
 [display]
 

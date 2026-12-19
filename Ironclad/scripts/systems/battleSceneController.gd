@@ -8,7 +8,7 @@ extends Node2D
 static var pendingLevelId: String = "level1_1"
 
 # --- Constants ---
-const fortressHubScenePath: String = "res://scenes/menus/fortressHub.tscn"
+const fortressHubScenePath: String = "res://scenes/ui/fortressHub.tscn"
 const bootFallbackScenePath: String = "res://scenes/bootCheck.tscn"
 const heroDirectDragRadiusWorld: float = 42.0
 const mousePointerIndex: int = -2
@@ -249,9 +249,15 @@ func tryBeginDirectHeroMapDrag(pointerIdx: int, screenPos: Vector2) -> bool:
 func onHudStateChanged(_snap: Dictionary) -> void:
 	syncHud()
 
+func getAudioManager() -> Node:
+	return get_node_or_null("/root/audioManager")
+
 func onLevelUpRequested(choices: Array) -> void:
 	if dragCtrl != null:
 		dragCtrl.cancelActiveDrag()
+	var audio: Node = getAudioManager()
+	if audio != null and audio.has_method("playLevelUp"):
+		audio.playLevelUp()
 	if hud != null:
 		if hud.joystick != null:
 			hud.joystick.resetJoystick()
@@ -261,6 +267,12 @@ func onLevelUpRequested(choices: Array) -> void:
 func onBattleEnded(result: Dictionary) -> void:
 	if dragCtrl != null:
 		dragCtrl.cancelActiveDrag()
+	var audio: Node = getAudioManager()
+	if audio != null:
+		if bool(result.get("victory", false)) and audio.has_method("playVictory"):
+			audio.playVictory()
+		elif not bool(result.get("victory", false)) and audio.has_method("playDefeat"):
+			audio.playDefeat()
 	if hud != null:
 		if hud.joystick != null:
 			hud.joystick.resetJoystick()
@@ -280,7 +292,13 @@ func worldToScreen(worldPos: Vector2) -> Vector2:
 	return vpSize * 0.5 + Vector2((worldPos.x - camCenter.x) * camZoom.x, (worldPos.y - camCenter.y) * camZoom.y)
 
 func onDragCompleted(kind: String, _itemId: String, _worldPos: Vector2, executed: bool) -> void:
-	if not executed or hud == null or hud.tutorialUi == null:
+	if not executed:
+		return
+	if kind == "spell":
+		var audio: Node = getAudioManager()
+		if audio != null and audio.has_method("playSpell"):
+			audio.playSpell()
+	if hud == null or hud.tutorialUi == null:
 		return
 	if kind == "troop":
 		hud.tutorialUi.notifyAction("deployTroop")
