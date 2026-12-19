@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/turretUnit.gd" id="1_turret"]
+[ext_resource type="Script" path="res://scripts/components/statusEffectComponent.gd" id="2_status"]
+
+[node name="turretUnit" type="Node2D"]
+script = ExtResource("1_turret")
+
+[node name="statusEffects" type="Node" parent="."]
+script = ExtResource("2_status")
+
+[node name="baseSprite" type="Sprite2D" parent="."]
+position = Vector2(0, 10)
+
+[node name="headSprite" type="Sprite2D" parent="."]
+z_index = 1

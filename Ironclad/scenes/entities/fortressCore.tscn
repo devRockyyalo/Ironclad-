@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/fortressCore.gd" id="1_fort"]
+[ext_resource type="Script" path="res://scripts/components/healthComponent.gd" id="2_hp"]
+[ext_resource type="Script" path="res://scripts/components/statusEffectComponent.gd" id="3_status"]
+
+[node name="fortressCore" type="Node2D"]
+script = ExtResource("1_fort")
+
+[node name="health" type="Node" parent="."]
+script = ExtResource("2_hp")
+
+[node name="statusEffects" type="Node" parent="."]
+script = ExtResource("3_status")
+
+[node name="visuals" type="Node2D" parent="."]
+
+[node name="turretPadsRoot" type="Node2D" parent="visuals"]
+
+[node name="keepSprite" type="Sprite2D" parent="visuals"]
+z_index = 1
+
+[node name="wallSprite" type="Sprite2D" parent="visuals"]
+z_index = 2
+
+[node name="wallReinforceSprite" type="Sprite2D" parent="visuals"]
+visible = false
+z_index = 3
+
+[node name="wallSpikesSprite" type="Sprite2D" parent="visuals"]
+visible = false
+z_index = 4
+
+[node name="facilitiesRoot" type="Node2D" parent="visuals"]
+z_index = 5
+
+[node name="turretsRoot" type="Node2D" parent="."]
+z_index = 6
